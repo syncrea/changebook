@@ -1,17 +1,20 @@
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import type { BundleFiles } from '@changebook/format';
+import { indexBundle, type BundleFiles } from '@changebook/format';
 import { packBundle } from '@changebook/format/archive';
 import {
   apiPaths,
   bundleDetailSchema,
   bundleListSchema,
+  fileDiffAnswerSchema,
   invalidBundleDetailsSchema,
   publishAnswerSchema,
   versionAnswerSchema,
 } from '@changebook/format/contract';
 import {
+  largeBundle,
+  largeBundlePath,
   loadExample,
   planBundle,
   text,
@@ -412,6 +415,115 @@ describe('reading bundles and versions', () => {
       (await app.request('GET', `${apiPaths.compare(ID)}?from=2&to=1`)).body
         .code,
     ).toBe('not-older');
+  });
+});
+
+describe('a version by its files (lean-version-index)', () => {
+  it('answers a version without its file texts: a summary of each file', async () => {
+    const app = await backend.start();
+    const v1 = exampleVersion(1);
+    await published(app, v1);
+
+    const answer = versionAnswerSchema.parse(
+      (await app.request('GET', apiPaths.version(ID, 1))).body,
+    );
+    expect(answer.index).toEqual(indexBundle(v1).index);
+    expect(answer.index.files.map((f) => f.path)).toEqual(['src/greet.ts']);
+    expect(answer.index).not.toHaveProperty('patch');
+    expect(answer.index).not.toHaveProperty('contents');
+    const after = text(v1, 'files/after/src/greet.ts');
+    expect(JSON.stringify(answer)).not.toContain(after.trim());
+  });
+
+  it("answers one file's diff, the same as in the whole parsed patch, cached for good", async () => {
+    const app = await backend.start();
+    const v2 = exampleV2();
+    await published(app, exampleVersion(1));
+    await openThread(app);
+    await published(app, v2);
+
+    const answer = await app.request(
+      'GET',
+      apiPaths.versionDiff(ID, 2, 'src/greet.ts'),
+    );
+    expect(answer.status).toBe(200);
+    expect(answer.headers['cache-control']).toBe(
+      'private, max-age=31536000, immutable',
+    );
+    expect(fileDiffAnswerSchema.parse(answer.body)).toEqual({
+      path: 'src/greet.ts',
+      diff: indexBundle(v2).parts('src/greet.ts')?.diff,
+    });
+  });
+
+  it.each([
+    [
+      'a file the version does not touch',
+      apiPaths.versionDiff(ID, 1, 'src/other.ts'),
+    ],
+    [
+      'a file that is only bundled',
+      apiPaths.versionDiff(ID, 1, 'files/after/src/greet.ts'),
+    ],
+    [
+      'a path out of the folder',
+      '/api/bundles/hello-name/versions/1/diff/../../auth.json',
+    ],
+    [
+      'a version that is not there',
+      apiPaths.versionDiff(ID, 9, 'src/greet.ts'),
+    ],
+  ])('answers 404 for the diff of %s', async (_, url) => {
+    const app = await backend.start();
+    await published(app, exampleVersion(1));
+    const answer = await app.request('GET', url);
+    expect(answer.status).toBe(404);
+    expect(answer.body.code).toBe('not-found');
+  });
+
+  it('compares two versions of 2 000 files by reading the contents of only the 10 that differ', async () => {
+    const app = await backend.start();
+    const differs = new Set(
+      Array.from({ length: 10 }, (_, i) => largeBundlePath(i * 199)),
+    );
+    await published(
+      app,
+      largeBundle({ files: 2000, lines: 5 }),
+      largeBundle({
+        files: 2000,
+        lines: 5,
+        version: 2,
+        edit: (path, content) =>
+          differs.has(path) ? `${content}// edited\n` : content,
+      }),
+    );
+    const store = storeOf(app);
+    const lazy = store.lazyContents.bind(store);
+    const read: string[] = [];
+    vi.spyOn(store, 'lazyContents').mockImplementation(async (id, n) => {
+      const parts = await lazy(id, n);
+      return (
+        parts &&
+        ((path: string) => {
+          read.push(path);
+          return parts(path);
+        })
+      );
+    });
+
+    const answer = await app.request(
+      'GET',
+      `${apiPaths.compare('a-large-change')}?from=1&to=2`,
+    );
+    expect(answer.status).toBe(200);
+    expect(answer.body.files).toHaveLength(2000);
+    const changed = (answer.body.files as { path: string; status: string }[])
+      .filter((f) => f.status === 'changed')
+      .map((f) => f.path);
+    expect(new Set(changed)).toEqual(differs);
+    // Both versions' contents of each differing file, and nothing else.
+    expect(read).toHaveLength(20);
+    expect(new Set(read)).toEqual(differs);
   });
 });
 

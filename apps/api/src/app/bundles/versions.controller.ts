@@ -21,6 +21,7 @@ import {
 import {
   compareQuerySchema,
   versionParamSchema,
+  type FileDiffAnswer,
   type VersionAnswer,
 } from '@changebook/format/contract';
 
@@ -28,6 +29,7 @@ import { apiError, notFound } from '../../lib/api-error.js';
 import { parseOr400 } from '../../lib/parse.js';
 import { Authenticated } from '../auth/authenticated.js';
 import { checkedId } from './bundles.controller.js';
+import { readFileDiff, touchedFile } from './parts.js';
 import { BUNDLE_STORE, type BundleStore, type VersionRecord } from './store.js';
 
 /** The headers of every file of a version (D7): never sniffed, never run, cached for good. */
@@ -58,6 +60,32 @@ export class VersionsController {
     const index = await this.store.versionIndex(id, number);
     if (index === undefined) throw notFound('no such version');
     return { bundle: record.bundle, index, meta: record.meta };
+  }
+
+  /**
+   * One touched file's diff (lean-version-index D3), parsed from its byte range in `changes.patch`. The path is
+   * looked up in the version's file summaries, never joined onto the disk.
+   */
+  @Get('versions/:n/diff/*')
+  async diff(
+    @Param('id') id: string,
+    @Param('n') n: string,
+    @Param('*') path: string,
+    @Res({ passthrough: true }) reply: FastifyReply,
+  ): Promise<FileDiffAnswer> {
+    const [number] = this.versionOf(id, n);
+    const index = await this.store.versionIndex(id, number);
+    const file = index === undefined ? undefined : touchedFile(index, path);
+    if (file === undefined)
+      throw notFound('the version does not touch that file');
+    const diff = await readFileDiff(
+      this.store.layout.version(id, number),
+      file,
+    );
+    if (diff === undefined)
+      throw notFound('the version does not touch that file');
+    void reply.header('cache-control', FILE_HEADERS['cache-control']);
+    return { path: file.path, diff };
   }
 
   @Get('versions/:n/files/*')
