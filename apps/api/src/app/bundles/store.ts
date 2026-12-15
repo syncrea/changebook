@@ -7,8 +7,9 @@ import {
   indexBundle,
   readBundleJson,
   type BundleFiles,
-  type BundleIndex,
   type BundleJson,
+  type FileParts,
+  type VersionIndex,
 } from '@changebook/format';
 import {
   readBundleFolder,
@@ -29,6 +30,7 @@ import {
   type DataLayout,
 } from './layout.js';
 import { appendLogEntry, readLog, type LogEntry } from './log.js';
+import { lazyContents, readFileParts } from './parts.js';
 
 /** What the server keeps in memory of a published version: its `bundle.json` and its metadata. */
 export interface VersionRecord {
@@ -59,7 +61,8 @@ export interface NewVersion {
   /** The uploaded archive; moved into place (it must be on the data folder's file system). */
   readonly archivePath: string;
   readonly meta: VersionMeta;
-  readonly index: BundleIndex;
+  /** The version's skeleton (lean-version-index D1): what is stored as its index. */
+  readonly index: VersionIndex;
   readonly entry: NewLogEntry & { readonly type: 'version-published' };
 }
 
@@ -103,11 +106,32 @@ export interface BundleStore {
     id: string,
     n: number,
   ) => Promise<ReadonlySet<string> | undefined>;
-  /** A version's index, rebuilt and stored again when missing or made by another indexer. */
+  /**
+   * A version's index (its skeleton, lean-version-index D1), rebuilt and stored again when missing or made by
+   * another indexer. The last {@link SKELETON_CACHE} used are kept in memory (D4).
+   */
   readonly versionIndex: (
     id: string,
     n: number,
-  ) => Promise<BundleIndex | undefined>;
+  ) => Promise<VersionIndex | undefined>;
+  /**
+   * The parts of the named files of a version (lean-version-index D2, D4): each touched file's diff, read by its
+   * byte range from `changes.patch`, and its contents; a context file's content. Read now and not kept: the source
+   * knows only those files. `undefined` for an unknown version.
+   */
+  readonly fileParts: (
+    id: string,
+    n: number,
+    paths: readonly string[],
+  ) => Promise<FileParts | undefined>;
+  /**
+   * A source of a version's file contents that reads each when it is asked for (lean-version-index D5): what
+   * `compareVersions` takes, which reads only the files whose hashes differ. `undefined` for an unknown version.
+   */
+  readonly lazyContents: (
+    id: string,
+    n: number,
+  ) => Promise<FileParts | undefined>;
   /** Moves a bundle to `deleted/` under its lock; `false` when there is none. */
   readonly remove: (id: string) => Promise<boolean>;
 }
@@ -117,16 +141,81 @@ const readVersionIndex = async (
   layout: DataLayout,
   id: string,
   n: number,
-): Promise<BundleIndex> => {
+): Promise<VersionIndex> => {
   try {
-    const stored = (await readJson(layout.index(id, n))) as BundleIndex;
+    const stored = (await readJson(layout.index(id, n))) as VersionIndex;
     if (stored.indexVersion === INDEX_VERSION) return stored;
   } catch (error) {
     if (!isMissing(error) && !(error instanceof SyntaxError)) throw error;
   }
-  const index = indexBundle(await readBundleFolder(layout.version(id, n)));
+  const { index } = indexBundle(await readBundleFolder(layout.version(id, n)));
   await writeAtomic(layout.index(id, n), JSON.stringify(index));
   return index;
+};
+
+/** How many skeletons the store keeps in memory (lean-version-index D4): those used last. */
+export const SKELETON_CACHE = 32;
+
+/** A map that keeps its last `size` used entries. */
+const createLru = <V>(size: number) => {
+  const entries = new Map<string, V>();
+  return {
+    get: (key: string): V | undefined => {
+      const value = entries.get(key);
+      if (value !== undefined) {
+        entries.delete(key);
+        entries.set(key, value);
+      }
+      return value;
+    },
+    set: (key: string, value: V): void => {
+      entries.delete(key);
+      entries.set(key, value);
+      while (entries.size > size) {
+        const oldest = entries.keys().next().value as string;
+        entries.delete(oldest);
+      }
+    },
+    deleteWhere: (keep: (key: string) => boolean): void => {
+      for (const key of [...entries.keys()])
+        if (!keep(key)) entries.delete(key);
+    },
+  };
+};
+
+/**
+ * The skeletons in memory (lean-version-index D4): the last {@link SKELETON_CACHE} used, and in front of them the
+ * reads in progress, shared by the requests that need the same one at the same time (a version 3 index of a large
+ * change is a slow rebuild). `known` says whether a version exists.
+ */
+const createIndexCache = (
+  layout: DataLayout,
+  known: (id: string, n: number) => boolean,
+) => {
+  const loading = new Map<string, Promise<VersionIndex>>();
+  const kept = createLru<VersionIndex>(SKELETON_CACHE);
+  return {
+    read: (id: string, n: number): Promise<VersionIndex | undefined> => {
+      if (!known(id, n)) return Promise.resolve(undefined);
+      const key = `${id}/${n}`;
+      const cached = kept.get(key);
+      if (cached !== undefined) return Promise.resolve(cached);
+      const running = loading.get(key);
+      if (running !== undefined) return running;
+      const read = readVersionIndex(layout, id, n)
+        .then((index) => {
+          if (known(id, n)) kept.set(key, index);
+          return index;
+        })
+        .finally(() => loading.delete(key));
+      loading.set(key, read);
+      return read;
+    },
+    keep: (id: string, n: number, index: VersionIndex): void =>
+      kept.set(`${id}/${n}`, index),
+    forget: (id: string): void =>
+      kept.deleteWhere((key) => !key.startsWith(`${id}/`)),
+  };
 };
 
 /** How many bundles the start loads at once. */
@@ -314,7 +403,10 @@ export const openBundleStore = async (
 
   const lock = createKeyedLock();
   const paths = new Map<string, ReadonlySet<string>>();
-  const loadingIndexes = new Map<string, Promise<BundleIndex>>();
+  const known = (id: string, n: number): boolean =>
+    records.get(id)?.versions.has(n) === true;
+  const skeletons = createIndexCache(layout, known);
+  const versionIndex = skeletons.read;
 
   const appendTo = async (
     id: string,
@@ -352,6 +444,7 @@ export const openBundleStore = async (
         append: (entry) => appendTo(id, entry),
         commitVersion: async (version) => {
           await commit(layout, id, version);
+          skeletons.keep(id, version.entry.version, version.index);
           return appendTo(id, version.entry, {
             bundle: version.index.bundle as BundleJson,
             meta: version.meta,
@@ -375,19 +468,18 @@ export const openBundleStore = async (
       paths.set(key, found);
       return found;
     },
-    versionIndex: (id, n) => {
-      if (records.get(id)?.versions.has(n) !== true)
-        return Promise.resolve(undefined);
-      // A large version's index takes far more memory parsed than on disk (33 MB of JSON is about 170 MB): the
-      // requests that need it at the same time share one read instead of each parsing it again.
-      const key = `${id}/${n}`;
-      const running = loadingIndexes.get(key);
-      if (running !== undefined) return running;
-      const loading = readVersionIndex(layout, id, n).finally(() =>
-        loadingIndexes.delete(key),
-      );
-      loadingIndexes.set(key, loading);
-      return loading;
+    versionIndex,
+    fileParts: async (id, n, paths) => {
+      const index = await versionIndex(id, n);
+      return index === undefined
+        ? undefined
+        : readFileParts(layout.version(id, n), index, paths);
+    },
+    lazyContents: async (id, n) => {
+      const index = await versionIndex(id, n);
+      return index === undefined
+        ? undefined
+        : lazyContents(layout.version(id, n), index);
     },
     remove: (id) =>
       lock.run(id, async () => {
@@ -399,6 +491,7 @@ export const openBundleStore = async (
         records.delete(id);
         for (const key of [...paths.keys()])
           if (key.startsWith(`${id}/`)) paths.delete(key);
+        skeletons.forget(id);
         return true;
       }),
   };

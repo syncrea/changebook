@@ -1,8 +1,12 @@
 import {
+  NO_PARTS,
   placeAnchor,
+  placementFiles,
   type Anchor,
+  type FileParts,
   type PlaceSource,
   type PlacementResult,
+  type VersionIndex,
 } from '@changebook/format';
 
 /** Where a thread sits in a version after following every version in between. */
@@ -47,36 +51,59 @@ export const placeStep = (
   return { result, target: step.target };
 };
 
+/** What the placer reads of a bundle's versions (lean-version-index D4). */
+export interface PlaceVersions {
+  /** A version's skeleton. */
+  readonly index: (version: number) => Promise<VersionIndex>;
+  /** The parts of the named files of a version. */
+  readonly parts: (
+    version: number,
+    paths: readonly string[],
+  ) => Promise<FileParts>;
+}
+
 /**
  * Places anchors into later versions, step by step, remembering each step: versions and anchors never change,
- * so a step once taken holds.
+ * so a step once taken holds. Before each step it loads only the files {@link placementFiles} names for the
+ * anchor's target as placed so far (lean-version-index D4): none for a target that is not a file, else the one
+ * file it continues as in the later version.
  */
 export const createPlacer = () => {
   const memo = new Map<string, Placed>();
+  const step = async (
+    anchor: Anchor,
+    previous: Placed,
+    v: number,
+    versions: PlaceVersions,
+  ): Promise<Placed> => {
+    if (previous.result === 'outdated' || previous.target === undefined)
+      return { result: 'outdated' };
+    const from = await versions.index(v - 1);
+    const to = await versions.index(v);
+    const paths = placementFiles(previous.target, from, to);
+    const parts =
+      paths.length === 0 ? NO_PARTS : await versions.parts(v, paths);
+    return placeStep(
+      anchor,
+      previous,
+      v - 1,
+      { ...from, parts: NO_PARTS },
+      { ...to, parts },
+    );
+  };
   return {
-    /**
-     * The placement of the thread `key` (unique per bundle and thread) in `version`; `indexOf` gives a version's
-     * index.
-     */
+    /** The placement of the thread `key` (unique per bundle and thread) in `version`. */
     place: async (
       key: string,
       anchor: Anchor,
       version: number,
-      indexOf: (version: number) => Promise<PlaceSource>,
+      versions: PlaceVersions,
     ): Promise<Placed> => {
       let placed = placedAtOrigin(anchor);
       for (let v = anchor.version + 1; v <= version; v++) {
         const id = `${key}\u0000${v}`;
         const known = memo.get(id);
-        placed =
-          known ??
-          placeStep(
-            anchor,
-            placed,
-            v - 1,
-            await indexOf(v - 1),
-            await indexOf(v),
-          );
+        placed = known ?? (await step(anchor, placed, v, versions));
         if (known === undefined) memo.set(id, placed);
       }
       return placed;

@@ -1,17 +1,23 @@
 import {
   indexBundle,
   snapshotOf,
+  versionSource,
   type Anchor,
-  type BundleIndex,
+  type IndexedBundle,
 } from '@changebook/format';
-import { buildBundle, numberedLines } from '@changebook/format/testing';
+import {
+  buildBundle,
+  largeBundle,
+  largeBundlePath,
+  numberedLines,
+} from '@changebook/format/testing';
 
-import { createPlacer } from './placement.js';
+import { createPlacer, type PlaceVersions } from './placement.js';
 
 const BASE = numberedLines(30);
 const WALK =
   '# T\n\n## Guard\n\nIt guards the [lines](code:src/guard.ts#L12-L13).\n';
-const versionOf = (n: number, after: string): BundleIndex =>
+const versionOf = (n: number, after: string): IndexedBundle =>
   indexBundle(
     buildBundle({
       version: n,
@@ -20,10 +26,36 @@ const versionOf = (n: number, after: string): BundleIndex =>
     }),
   );
 
-const on = (index: BundleIndex, target: string): Anchor => {
-  const snapshot = snapshotOf(index, target);
+const on = (indexed: IndexedBundle, target: string): Anchor => {
+  const snapshot = snapshotOf(versionSource(indexed), target);
   if (!snapshot.ok) throw new Error(snapshot.error.reason);
-  return { version: 1, target, snapshot: snapshot.value };
+  return {
+    version: indexed.index.bundle?.version ?? 1,
+    target,
+    snapshot: snapshot.value,
+  };
+};
+
+/** The versions as the placer reads them, recording every file it asks for. */
+const versionsOf = (
+  indexed: readonly IndexedBundle[],
+  asked: string[] = [],
+): PlaceVersions => {
+  const at = (v: number): IndexedBundle => {
+    const found = indexed[v - 1];
+    if (found === undefined) throw new Error(`no version ${v}`);
+    return found;
+  };
+  return {
+    index: (v) => Promise.resolve(at(v).index),
+    parts: (v, paths) => {
+      asked.push(...paths.map((path) => `${v}:${path}`));
+      const known = new Set(paths);
+      return Promise.resolve((path) =>
+        known.has(path) ? at(v).parts(path) : undefined,
+      );
+    },
+  };
 };
 
 const V1 = BASE.replace('line 12\n', 'line 12 checks the key\n');
@@ -33,15 +65,13 @@ const V3 = `header b\nheader c\n${V2}`;
 describe('placing a thread along the versions', () => {
   it('follows lines that moved down in each version, accumulating the moves', async () => {
     const indexes = [versionOf(1, V1), versionOf(2, V2), versionOf(3, V3)];
-    const anchor = on(indexes[0] as BundleIndex, 'code:src/guard.ts#L12-L13');
+    const anchor = on(indexes[0] as IndexedBundle, 'code:src/guard.ts#L12-L13');
     const placer = createPlacer();
-    const indexOf = (v: number) =>
-      Promise.resolve(indexes[v - 1] as BundleIndex);
-    expect(await placer.place('c1', anchor, 1, indexOf)).toEqual({
+    expect(await placer.place('c1', anchor, 1, versionsOf(indexes))).toEqual({
       result: 'same',
       target: anchor.target,
     });
-    expect(await placer.place('c1', anchor, 3, indexOf)).toEqual({
+    expect(await placer.place('c1', anchor, 3, versionsOf(indexes))).toEqual({
       result: 'moved',
       target: 'code:src/guard.ts#L15-L16',
     });
@@ -54,13 +84,11 @@ describe('placing a thread along the versions', () => {
       versionOf(2, changed),
       versionOf(3, `header\n${changed}`),
     ];
-    const anchor = on(indexes[0] as BundleIndex, 'code:src/guard.ts#L12-L13');
+    const anchor = on(indexes[0] as IndexedBundle, 'code:src/guard.ts#L12-L13');
     const placer = createPlacer();
-    const indexOf = (v: number) =>
-      Promise.resolve(indexes[v - 1] as BundleIndex);
-    expect((await placer.place('c1', anchor, 3, indexOf)).result).toBe(
-      'changed',
-    );
+    expect(
+      (await placer.place('c1', anchor, 3, versionsOf(indexes))).result,
+    ).toBe('changed');
     const gone = indexBundle(
       buildBundle({
         version: 2,
@@ -68,9 +96,45 @@ describe('placing a thread along the versions', () => {
         walkthrough: WALK.replace('guard', 'other'),
       }),
     );
-    const outdated = await createPlacer().place('c2', anchor, 3, (v) =>
-      Promise.resolve(v === 1 ? (indexes[0] as BundleIndex) : gone),
+    const outdated = await createPlacer().place(
+      'c2',
+      anchor,
+      3,
+      versionsOf([indexes[0] as IndexedBundle, gone, gone]),
     );
     expect(outdated).toEqual({ result: 'outdated' });
+  });
+
+  it('reads only the file of a line anchor in each step, and no file for a walkthrough anchor', async () => {
+    const path = largeBundlePath(7);
+    // Every version puts one more line on top of that file: the lines move down by one each time.
+    const indexed = [1, 2, 3, 4, 5, 6].map((version) =>
+      indexBundle(
+        largeBundle({
+          files: 40,
+          lines: 30,
+          version,
+          change: 'modified',
+          edit: (p, content) =>
+            p === path
+              ? `// v${version}\n`.repeat(version - 1) + content
+              : content,
+        }),
+      ),
+    );
+    const anchor = on(indexed[0] as IndexedBundle, `code:${path}#L12`);
+    const asked: string[] = [];
+    expect(
+      await createPlacer().place('c1', anchor, 6, versionsOf(indexed, asked)),
+    ).toEqual({ result: 'moved', target: `code:${path}#L17` });
+    expect(asked).toEqual([2, 3, 4, 5, 6].map((v) => `${v}:${path}`));
+
+    const walk: string[] = [];
+    const step = on(indexed[0] as IndexedBundle, 'walk:the-first-and-the-last');
+    expect(
+      (await createPlacer().place('c2', step, 6, versionsOf(indexed, walk)))
+        .result,
+    ).toBe('same');
+    expect(walk).toEqual([]);
   });
 });
