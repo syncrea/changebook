@@ -33,9 +33,10 @@ import { OnRenderDirective } from './on-render.directive';
  *
  * An open body renders when it comes near the screen (`@defer on viewport`), or at once when `show` is set (going
  * to the file); until then a box of the estimated height holds its place. Once rendered it asks for the file's
- * parts (`needed`) and shows a loading line of that height until they arrive. A rendered body never goes back to
- * its placeholder, so it keeps its state when it scrolls away; the browser skips painting it off screen
- * (`content-visibility: auto`) and remembers its real height.
+ * parts (`needed`) and shows a loading line in a box of that height until they arrive; the line sticks under the
+ * file's header (44 px, two rows of 75 px on phones), so a view that lands in the middle of the box still says what
+ * it waits for. A rendered body never goes back to its placeholder, so it keeps its state when it scrolls away; the
+ * browser skips painting it off screen (`content-visibility: auto`) and remembers its real height.
  */
 @Component({
   selector: 'app-file-diff',
@@ -161,7 +162,11 @@ import { OnRenderDirective } from './on-render.directive';
           <ng-container appOnRender (appOnRender)="needed.emit()" />
           @if (part() === undefined) {
             <div data-file-loading [style.min-height.px]="estimate()">
-              <app-file-loading [state]="load()" [what]="loadingWhat()" />
+              <app-file-loading
+                class="sticky top-bar-11 max-phone:top-bar-19"
+                [state]="load()"
+                [what]="loadingWhat()"
+              />
             </div>
           } @else if (view() === 'code' && wholeLines(); as lines) {
             <app-whole-file
@@ -201,7 +206,11 @@ import { OnRenderDirective } from './on-render.directive';
           <div [style.height.px]="estimate()"></div>
         } @loading {
           <div [style.height.px]="estimate()">
-            <app-file-loading state="loading" [what]="loadingWhat()" />
+            <app-file-loading
+              class="sticky top-bar-11 max-phone:top-bar-19"
+              state="loading"
+              [what]="loadingWhat()"
+            />
           </div>
         }
       }
