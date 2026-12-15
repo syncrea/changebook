@@ -13,3 +13,6 @@ packages/format/fixtures
 .claude
 plugin/THIRD_PARTY_NOTICES.md
 CODE_OF_CONDUCT.md
+
+# Written by nx release (scripts/release.mjs)
+CHANGELOG.md
