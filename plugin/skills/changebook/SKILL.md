@@ -35,11 +35,12 @@ owner's threads on the plan carry over into the code.
   machine finds that server and its passphrase by itself; nothing else to set.
 - If a command says there is no changebook server (`no changebook server at http://127.0.0.1:4380`), ask the owner
   to start `changebook serve`. Do not start it yourself: it is the owner's long-running process.
-- **A server elsewhere**: the CLI reads `CHANGEBOOK_URL` and `CHANGEBOOK_PASSPHRASE` from the environment your
-  commands run in (the owner sets them once, where your agent passes its environment on), or the owner runs
-  `changebook login` in a terminal; the CLI keeps a token of its own after the first call. If they are missing or
-  refused, ask the owner. Never print, echo, commit or write the passphrase anywhere, and never pass it as an
-  argument.
+- **A server elsewhere** (or you run in a container): the CLI reads `CHANGEBOOK_URL` and `CHANGEBOOK_TOKEN` from the
+  environment your commands run in. The owner makes the token for you with `changebook token --name <agent>` and
+  sets both once, where your agent passes its environment on. `CHANGEBOOK_PASSPHRASE` instead of the token, or
+  `changebook login` in the owner's terminal, work too; the CLI keeps a token of its own after the first call. If
+  they are missing or refused (`refused CHANGEBOOK_TOKEN`: revoked), ask the owner. Never print, echo, commit or
+  write the token or the passphrase anywhere, and never pass them as an argument.
 - If the CLI says to update, run `changebook self-update` (it updates the CLI the way it was installed, or prints
   how), then ask the owner for a new session before going on (in Claude Code: `/reload-plugins`): the skill and the
   CLI change together.
