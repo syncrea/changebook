@@ -14,5 +14,6 @@ const code = await runCli(process.argv.slice(2), {
   err: (text) => process.stderr.write(`${text}\n`),
   stdin: process.stdin,
   stderr: process.stderr,
+  stdoutIsTTY: process.stdout.isTTY === true,
 });
 process.exitCode = code;
