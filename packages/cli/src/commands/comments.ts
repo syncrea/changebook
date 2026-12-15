@@ -1,4 +1,9 @@
-import type { BundleIndex, Review, Thread } from '@changebook/format';
+import {
+  INDEX_VERSION,
+  type Review,
+  type Thread,
+  type VersionIndex,
+} from '@changebook/format';
 import {
   apiPaths,
   bundleDetailSchema,
@@ -60,14 +65,35 @@ const fetchThreads = async (
     })
   ).data?.threads ?? [];
 
-/** Reads the indexes the threads' places need, once per version. */
+/**
+ * Why this CLI cannot read the indexes of a server that serves `served` (lean-version-index, "An old CLI against a
+ * new server"): a newer one needs a newer plugin, an older one (or none named: a server before the change) a newer
+ * server.
+ */
+export const indexProblem = (
+  served: number | undefined,
+): string | undefined => {
+  if (served === INDEX_VERSION) return undefined;
+  const serves =
+    served === undefined
+      ? `indexes older than version ${INDEX_VERSION}`
+      : `indexes of version ${served}`;
+  return `the server serves ${serves}, this CLI reads ${INDEX_VERSION}: ${served !== undefined && served > INDEX_VERSION ? 'update the plugin: changebook self-update' : 'update the server'}`;
+};
+
+/** Reads the indexes the threads' places need, once per version, from a server whose indexes this CLI reads. */
 const indexesFor = async (
   client: Client,
   id: string,
   threads: readonly Thread[],
 ): Promise<IndexOf> => {
-  const indexes = new Map<number, BundleIndex>();
-  for (const version of versionsToIndex(threads)) {
+  const indexes = new Map<number, VersionIndex>();
+  const versions = versionsToIndex(threads);
+  if (versions.length > 0) {
+    const problem = indexProblem((await client.meta()).indexVersion);
+    if (problem !== undefined) fail(EXIT.refused, problem);
+  }
+  for (const version of versions) {
     const answer = await client.call('GET', apiPaths.version(id, version), {
       schema: versionAnswerSchema,
       allow: [404],

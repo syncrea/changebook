@@ -1,6 +1,7 @@
 import {
+  locateReference,
   parseTarget,
-  type BundleIndex,
+  type VersionIndex,
   type LineRange,
   type Option,
   type Reference,
@@ -8,7 +9,7 @@ import {
 } from '@changebook/format';
 
 /** Finds what an agent needs to name a place: a version's index, when it has one. */
-export type IndexOf = (version: number) => BundleIndex | undefined;
+export type IndexOf = (version: number) => VersionIndex | undefined;
 
 const lineText = (lines: LineRange): string =>
   `${lines.first}${lines.last === lines.first ? '' : `-${lines.last}`}${lines.side === 'old' ? ' (old side)' : ''}`;
@@ -25,7 +26,7 @@ const BLOCK_WORDS: Readonly<Record<string, string>> = {
 
 const walkPlace = (
   reference: Extract<Reference, { kind: 'walk' }>,
-  index: BundleIndex | undefined,
+  index: VersionIndex | undefined,
 ): string => {
   const step = index?.walkthrough?.steps.find((s) => s.slug === reference.step);
   const name =
@@ -45,8 +46,15 @@ const walkPlace = (
   return `walkthrough step ${JSON.stringify(name)}${blockText}${reference.node === undefined ? '' : `, node ${reference.node}`}`;
 };
 
-const labelOf = (target: string, index: BundleIndex | undefined) =>
-  index?.targets.find((t) => t.ref === target)?.label;
+/** A target's label, located in the served skeleton (lean-version-index D2): file targets are not stored in it. */
+const labelOf = (
+  target: string,
+  index: VersionIndex | undefined,
+): string | undefined => {
+  if (index === undefined) return undefined;
+  const found = locateReference(index, target);
+  return found.ok ? found.value.label : undefined;
+};
 
 /** A task number of `tasks.md` (`2.3`), as against a section's slug. */
 const TASK_NUMBER = /^\d+(\.\d+)*$/;
@@ -55,7 +63,7 @@ const TASK_NUMBER = /^\d+(\.\d+)*$/;
 const parentPlace = (
   reference: Reference,
   target: string,
-  index: BundleIndex | undefined,
+  index: VersionIndex | undefined,
 ): string => {
   switch (reference.kind) {
     case 'walk':
@@ -86,7 +94,7 @@ const parentPlace = (
 const itemPlace = (
   reference: Extract<Reference, { kind: 'walk' | 'spec' | 'openspec' }>,
   target: string,
-  index: BundleIndex | undefined,
+  index: VersionIndex | undefined,
 ): string => {
   const { item = [], ...parent } = reference;
   const word =
@@ -101,7 +109,7 @@ const itemPlace = (
  * "Then the passkey", paragraph 3`, `spec greeting / Requirement 'Greet by name'`, `design "Open Questions",
  * item 3`.
  */
-export const placeOf = (target: string, index?: BundleIndex): string => {
+export const placeOf = (target: string, index?: VersionIndex): string => {
   const parsed = parseTarget(target);
   if (!parsed.ok) return target;
   const reference = parsed.value;

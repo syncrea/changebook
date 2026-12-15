@@ -6,7 +6,7 @@ import { openSpecFiles } from './add-openspec.js';
 import { reviewsToShow } from './comments.js';
 import { idFromBranch, proposalTitle, taskGroups } from './init.js';
 import { prepareRecord } from './publish.js';
-import { selectTargets } from './refs.js';
+import { selectTargets, targetsWithText } from './refs.js';
 import { withAddress } from './threads.js';
 
 describe('init', () => {
@@ -51,7 +51,7 @@ describe('add-openspec', () => {
 });
 
 describe('refs', () => {
-  const targets = indexBundle(loadExample('hello-bundle')).targets;
+  const targets = targetsWithText(indexBundle(loadExample('hello-bundle')));
   it('lists runs of deleted lines only with --old', () => {
     const refs = (old: boolean) =>
       selectTargets(targets, 'patch', { file: 'src/greet.ts', old }).map(

@@ -9,9 +9,9 @@ import {
   passes,
   textOf,
   type BundleFiles,
-  type BundleIndex,
   type Finding,
   type Limits,
+  type VersionIndex,
 } from '@changebook/format';
 import { packBundle, readBundleFolder } from '@changebook/format/archive';
 
@@ -40,11 +40,11 @@ export const findingLine = (finding: Finding): string => {
 };
 
 /** Counts what the index says about the story's reach. */
-export const summarize = (index: BundleIndex): CheckSummary => {
+export const summarize = (index: VersionIndex): CheckSummary => {
   const targets = new Set(
     index.refs.flatMap((use) => (use.target === undefined ? [] : [use.target])),
   );
-  const mentioned = index.patch.filter((file) =>
+  const mentioned = index.files.filter((file) =>
     [...targets].some((target) =>
       [`patch:`, `code:`].some((scheme) => {
         const prefix = `${scheme}${file.path}`;
@@ -58,7 +58,7 @@ export const summarize = (index: BundleIndex): CheckSummary => {
       .flatMap((step) => step.blocks)
       .filter((block) => block.diagram !== undefined).length,
     filesMentioned: mentioned.length,
-    files: index.patch.length,
+    files: index.files.length,
   };
 };
 
@@ -90,7 +90,7 @@ export const checkFolder = async (
 }> => {
   const sync = await syncContext(ctx, folder, print);
   const files = await readBundleFolder(folder.dir);
-  const index = indexBundle(files);
+  const { index } = indexBundle(files);
   const summary = summarize(index);
   const findings = [
     ...explainContext(checkBundle(files, { limits, index }), sync),

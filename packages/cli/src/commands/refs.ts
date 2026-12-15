@@ -1,7 +1,11 @@
 import {
+  FILE_TARGET_KINDS,
   formatReference,
   indexBundle,
+  readTarget,
+  targetsOf,
   textOf,
+  type IndexedBundle,
   type Option,
   type Target,
 } from '@changebook/format';
@@ -65,6 +69,22 @@ export const refLabel = (target: Target): string =>
   target.options === undefined
     ? plainLabel(target)
     : `${plainLabel(target)} · decision: ${optionsText(target.options)}`;
+
+/**
+ * Every target of a bundle folder with its text, in the index's order: the skeleton stores the targets that are not
+ * files with theirs; a file target's text is read from the folder's parts (lean-version-index D2).
+ */
+export const targetsWithText = ({
+  index,
+  parts,
+}: IndexedBundle): readonly Target[] =>
+  targetsOf(index).map((location) => {
+    if ('text' in location) return location as Target;
+    if (!FILE_TARGET_KINDS.includes(location.kind))
+      return { ...location, text: '' };
+    const read = readTarget(index, parts, location.ref);
+    return read.ok ? read.value : { ...location, text: '' };
+  });
 
 /** The targets `refs` lists (D6): by kind and file, runs of deleted lines only with `old`, list items only with `items`. */
 export const selectTargets = (
@@ -172,7 +192,7 @@ export const refs = async (
     kind === 'code' && options.file !== undefined
       ? await linesAtHead(ctx, folder, options.file, options.match)
       : selectTargets(
-          indexBundle(await readBundleFolder(folder.dir)).targets,
+          targetsWithText(indexBundle(await readBundleFolder(folder.dir))),
           kind as RefKind | undefined,
           options,
         );
