@@ -90,6 +90,10 @@ export const makeLargeChange = (
   dir,
   { files = 2000, lines = 40, env = process.env } = {},
 ) => {
+  if (files < 1500)
+    throw new Error(
+      `the walkthrough refers to the 1 500th module: --files ${files} is too few`,
+    );
   if (existsSync(join(dir, '.git')))
     throw new Error(`${dir} already holds a repository`);
   mkdirSync(dir, { recursive: true });
