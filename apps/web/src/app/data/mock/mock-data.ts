@@ -3,8 +3,12 @@ import {
   indexBundle,
   placeAnchor,
   snapshotOf,
-  type BundleIndex,
+  versionSource,
+  type BundleFiles,
   type BundleJson,
+  type FileParts,
+  type VersionIndex,
+  type VersionSource,
 } from '@changebook/format';
 import type {
   Author,
@@ -17,9 +21,14 @@ import type {
 import examples from './example-bundles.json';
 import { planTexts, SHOUT_PLAN, type PlanSpec } from './plan-bundles';
 
-/** A version as the mock keeps it: its index (with `bundle.json`) and the server's meta. */
+/**
+ * A version as the mock keeps it: its skeleton index (what the server serves), the parts of its files, its files as
+ * published (served raw), `bundle.json` and the server's meta.
+ */
 export interface MockVersion {
-  readonly index: BundleIndex;
+  readonly index: VersionIndex;
+  readonly parts: FileParts;
+  readonly files: BundleFiles;
   readonly bundle: BundleJson;
   readonly meta: VersionMeta;
 }
@@ -47,11 +56,14 @@ const versionFromTexts = (
   texts: Readonly<Record<string, string>>,
   publishedAt: string,
 ): MockVersion => {
-  const index = indexBundle(filesFromTexts(texts));
+  const files = filesFromTexts(texts);
+  const { index, parts } = indexBundle(files);
   if (index.bundle === undefined)
     throw new Error('the mock bundle has no valid bundle.json');
   return {
     index,
+    parts,
+    files,
     bundle: index.bundle,
     meta: {
       publishedAt,
@@ -76,9 +88,80 @@ export const versionOf = (
   return versionFromTexts(texts, publishedAt);
 };
 
+/** A version's skeleton with its parts: what placing, snapshots and compare take. */
+export const sourceOf = (version: MockVersion): VersionSource =>
+  versionSource(version);
+
 /** Version 1 of a plan (format 2, `phase: plan`, add-plan-phase): see {@link planTexts}. */
 export const planVersionOf = (spec: PlanSpec): MockVersion =>
   versionFromTexts(planTexts(spec), spec.createdAt);
+
+/** The path of the `i`-th file (from 0) of {@link largeVersionOf}. */
+export const largePath = (i: number): string =>
+  `src/module-${String(i).padStart(4, '0')}.ts`;
+
+/** Lines of each file of {@link largeVersionOf}; its tenth changes. */
+const LARGE_LINES = 20;
+
+/**
+ * Version 1 of a large change made in memory (lean-version-index): `count` modified files of 20 lines whose tenth
+ * line changes, so each diff has one hunk with hidden lines before and after it. For specs of the Changes tab with
+ * more files than start open.
+ */
+export const largeVersionOf = (
+  count: number,
+  id = 'a-large-change',
+): MockVersion => {
+  const texts: Record<string, string> = {};
+  const patch: string[] = [];
+  const entries: BundleJson['files'][number][] = [];
+  const hex = (n: number, digit: string): string =>
+    `${String(n).padStart(8, '0')}${digit.repeat(32)}`;
+  for (let i = 0; i < count; i++) {
+    const path = largePath(i);
+    const line = (n: number, changed = false): string =>
+      `export const value${n}${changed ? 'Changed' : ''} = ${n * i};`;
+    const lines = Array.from({ length: LARGE_LINES }, (_, j) => j + 1);
+    texts[`files/before/${path}`] = `${lines.map((n) => line(n)).join('\n')}\n`;
+    texts[`files/after/${path}`] =
+      `${lines.map((n) => line(n, n === 10)).join('\n')}\n`;
+    patch.push(
+      `diff --git a/${path} b/${path}`,
+      `index ${hex(i, 'a')}..${hex(i, 'b')} 100644`,
+      `--- a/${path}`,
+      `+++ b/${path}`,
+      '@@ -7,7 +7,7 @@',
+      ...[7, 8, 9].map((n) => ` ${line(n)}`),
+      `-${line(10)}`,
+      `+${line(10, true)}`,
+      ...[11, 12, 13].map((n) => ` ${line(n)}`),
+    );
+    entries.push({
+      path,
+      change: 'modified',
+      additions: 1,
+      deletions: 1,
+      binary: false,
+      before: true,
+      after: true,
+    });
+  }
+  texts['changes.patch'] = `${patch.join('\n')}\n`;
+  texts['walkthrough.md'] =
+    `# A large change\n\nIt touches ${count} files, the first is [this one](patch:${largePath(0)}).\n`;
+  const json = JSON.parse(
+    examples['hello-bundle']['bundle.json'],
+  ) as BundleJson;
+  texts['bundle.json'] = JSON.stringify({
+    ...json,
+    openspec: undefined,
+    id,
+    version: 1,
+    title: 'A large change',
+    files: entries,
+  });
+  return versionFromTexts(texts, '2026-12-15T10:00:00Z');
+};
 
 /** The target of block `n` of the walkthrough's step number `step` (1 = the first `##` step). */
 const blockOf = (version: MockVersion, step: number, n: number): string => {
@@ -103,7 +186,7 @@ export const placeThread = (
         target: thread.anchor.target,
       },
     };
-  const placement = placeAnchor(thread.anchor, from.index, to.index);
+  const placement = placeAnchor(thread.anchor, sourceOf(from), sourceOf(to));
   return {
     ...thread,
     placement: {
@@ -121,7 +204,7 @@ const threadOn = (
   body: string,
   extra: Partial<Thread> = {},
 ): Thread => {
-  const snapshot = snapshotOf(version.index, target);
+  const snapshot = snapshotOf(sourceOf(version), target);
   return {
     id,
     anchor: {

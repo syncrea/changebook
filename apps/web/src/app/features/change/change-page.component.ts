@@ -19,10 +19,12 @@ import { phaseOf } from '@changebook/format';
 
 import { ChangeStore } from '../../data/change.store';
 import { CommentModeStore } from '../../data/comment-mode.store';
+import { FilePartsStore } from '../../data/file-parts.store';
 import { ReferenceService } from '../../data/reference.service';
 import {
   backlinkRowsOf,
   CHANGE_TABS,
+  fileOf,
   paneHeadingOf,
   parsedOf,
 } from '../../data/references';
@@ -170,6 +172,7 @@ const TAB_NAMES = {
             [heading]="p.heading"
             [backlinks]="p.backlinks"
             [index]="p.index"
+            [files]="fileParts.files()"
             [bundleId]="id()"
             [version]="head.version"
             [threads]="threads.placed()"
@@ -200,6 +203,7 @@ const TAB_NAMES = {
 export class ChangePageComponent {
   readonly change = inject(ChangeStore);
   readonly version = inject(VersionStore);
+  readonly fileParts = inject(FilePartsStore);
   readonly threads = inject(ThreadsStore);
   readonly mode = inject(CommentModeStore);
   readonly rail = inject(RailSlot);
@@ -300,6 +304,7 @@ export class ChangePageComponent {
       heading,
       index,
       backlinks: backlinkRowsOf(index, reference),
+      file: fileOf(index, reference),
     };
   });
 
@@ -320,6 +325,11 @@ export class ChangePageComponent {
         void this.version.open(id, shown);
         void this.threads.load(id, shown);
       });
+    });
+    // The pane's file (a diff, a whole file) loads when the pane shows it (lean-version-index D7).
+    effect(() => {
+      const file = this.pane()?.file;
+      if (file !== undefined) untracked(() => void this.fileParts.load(file));
     });
     effect(() => {
       const title = this.version.bundle()?.title;

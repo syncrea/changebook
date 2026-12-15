@@ -1,4 +1,4 @@
-import type { BundleIndex } from '@changebook/format';
+import type { VersionIndex } from '@changebook/format';
 import type { BundleDetail, ReviewVerdict } from '@changebook/format/contract';
 
 import type { ChangeTab } from '../../data/references';
@@ -57,10 +57,10 @@ export const versionItems = (detail: BundleDetail): readonly VersionItem[] =>
 
 /** The tabs: Spec only when the bundle has an OpenSpec change; counts of files and open threads. */
 export const tabItems = (
-  index: BundleIndex | null,
+  index: VersionIndex | null,
   openThreads: number,
 ): readonly TabItem[] => {
-  const files = index?.patch.length ?? 0;
+  const files = index?.files.length ?? 0;
   const tabs: TabItem[] = [
     {
       tab: 'walkthrough',

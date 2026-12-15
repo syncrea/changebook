@@ -6,9 +6,10 @@ import {
   input,
   output,
 } from '@angular/core';
-import type { BundleIndex, Reference } from '@changebook/format';
+import type { Reference, VersionIndex } from '@changebook/format';
 import type { Thread } from '@changebook/format/contract';
 
+import type { LoadedFiles } from '../../data/file-parts.store';
 import type { BacklinkRow, PaneHeading } from '../../data/references';
 import { homeTabOf, isContextReference } from '../../data/references';
 import { ButtonDirective } from '../../shared/button.directive';
@@ -142,6 +143,7 @@ const TAB_LABELS = {
         [reference]="reference()"
         [parsed]="parsed()"
         [index]="index()"
+        [files]="files()"
         [bundleId]="bundleId()"
         [version]="version()"
         [threads]="threads()"
@@ -162,7 +164,8 @@ export class ContextPaneComponent {
   readonly parsed = input.required<Reference>();
   readonly heading = input.required<PaneHeading>();
   readonly backlinks = input.required<readonly BacklinkRow[]>();
-  readonly index = input.required<BundleIndex>();
+  readonly index = input.required<VersionIndex>();
+  readonly files = input.required<LoadedFiles>();
   readonly bundleId = input.required<string>();
   readonly version = input.required<number>();
   readonly threads = input.required<readonly Thread[]>();

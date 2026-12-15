@@ -1,6 +1,7 @@
 import {
   filesFromTexts,
   indexBundle,
+  type FileSummary,
   type PatchFile,
 } from '@changebook/format';
 import type { Thread } from '@changebook/format/contract';
@@ -21,8 +22,11 @@ import {
 import { unifiedRows } from './diff-rows';
 import { diffItems, type LineCell } from './diff-view-model';
 
-const index = versionOf('hello-bundle-v2').index;
-const greet = index.patch[0] as PatchFile;
+const version = versionOf('hello-bundle-v2');
+const index = version.index;
+/** The touched file's summary (what marks and docks key on) and its parsed diff (what the rows are made of). */
+const greet = index.files[0] as FileSummary;
+const greetDiff = version.parts(greet.path)?.diff as PatchFile;
 
 const thread = (target: string, patch: Partial<Thread> = {}): Thread => ({
   id: `c_${target.length}${patch.state ?? ''}`,
@@ -119,8 +123,8 @@ describe('what marks the lines of a diff', () => {
   it('draws a dashed pin for drafts and docks resolved threads folded behind a check', () => {
     const items = (folded: ReadonlySet<string>) =>
       diffItems({
-        file: greet,
-        rows: unifiedRows(greet, {}, new Set()),
+        file: greetDiff,
+        rows: unifiedRows(greetDiff, {}, new Set()),
         mode: 'unified',
         mark: null,
         tokens: {},
@@ -169,10 +173,11 @@ describe('what marks the lines of a diff', () => {
     expect(markOf({ kind: 'code', path: 'a' })).toBeNull();
   });
 
-  it('reads the contents of both sides from the index, none before an added file', () => {
-    expect(contentsOf(index, greet).after?.[0]).toBe(
+  it('reads the contents of both sides from the loaded parts of a file, none before an added file or before it loads', () => {
+    expect(contentsOf(version.parts(greet.path)).after?.[0]).toBe(
       'export const greet = (name?: string): string =>',
     );
+    expect(contentsOf(undefined)).toEqual({});
     const added = indexBundle(
       filesFromTexts({
         'changes.patch':
@@ -180,8 +185,8 @@ describe('what marks the lines of a diff', () => {
         'files/after/n.ts': 'x\n',
       }),
     );
-    const file = added.patch[0] as PatchFile;
-    expect(contentsOf(added, file)).toEqual({ after: ['x'] });
+    const file = added.index.files[0] as FileSummary;
+    expect(contentsOf(added.parts(file.path))).toEqual({ after: ['x'] });
     expect([...changedLines(file, 'new')]).toEqual([1]);
   });
 });

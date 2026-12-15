@@ -6,7 +6,7 @@ import {
   inject,
 } from '@angular/core';
 import { Router } from '@angular/router';
-import { resolveReference } from '@changebook/format';
+import { locateReference } from '@changebook/format';
 import { apiPaths } from '@changebook/format/contract';
 
 import { ReferenceService } from '../../data/reference.service';
@@ -262,7 +262,7 @@ export class SpecTabComponent {
       this.current();
       if (at === null || index === null || at === this.#shown) return;
       this.#shown = at;
-      const target = resolveReference(index, at);
+      const target = locateReference(index, at);
       if (
         !target.ok ||
         target.value.kind === 'document' ||

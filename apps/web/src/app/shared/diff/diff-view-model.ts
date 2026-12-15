@@ -398,6 +398,17 @@ export const chunksOf = <T>(
   return chunks;
 };
 
+/**
+ * A chunk's estimated height in pixels, for `contain-intrinsic-size` until it is laid out once: a hunk header or a gap
+ * is 25.4 px, any other item a row of 20 px (the desktop measures of lean-version-index D8).
+ */
+export const chunkHeight = (chunk: readonly DiffItem[]): number =>
+  chunk.reduce(
+    (height, item) =>
+      height + (item.type === 'hunk' || item.type === 'gap' ? 25.4 : 20),
+    0,
+  );
+
 /** What the items of a whole file are built from (add-web D6, `code:` references). */
 export interface WholeFileSource {
   readonly path: string;

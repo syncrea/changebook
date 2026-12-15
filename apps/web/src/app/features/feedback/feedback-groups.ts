@@ -1,4 +1,4 @@
-import type { BundleIndex, Option } from '@changebook/format';
+import type { Option, VersionIndex } from '@changebook/format';
 import type { Thread } from '@changebook/format/contract';
 
 import { parsedOf } from '../../data/references';
@@ -28,7 +28,7 @@ interface Place {
   readonly order: number;
 }
 
-const placeOf = (ref: string, index: BundleIndex | null): Place => {
+const placeOf = (ref: string, index: VersionIndex | null): Place => {
   const parsed = parsedOf(ref);
   switch (parsed?.kind) {
     case 'walk': {
@@ -49,7 +49,7 @@ const placeOf = (ref: string, index: BundleIndex | null): Place => {
     }
     case 'patch':
     case 'code': {
-      const at = (index?.patch ?? []).findIndex((f) => f.path === parsed.path);
+      const at = (index?.files ?? []).findIndex((f) => f.path === parsed.path);
       return {
         key: `file:${parsed.path}`,
         title: parsed.path,
@@ -91,7 +91,7 @@ const placeOf = (ref: string, index: BundleIndex | null): Place => {
  */
 export const feedbackGroups = (
   threads: readonly Thread[],
-  index: BundleIndex | null,
+  index: VersionIndex | null,
   showResolved: boolean,
 ): readonly FeedbackGroup[] => {
   const shown = threads.filter((t) => showResolved || t.state === 'open');
@@ -138,7 +138,7 @@ const QUESTION = 160;
 
 /** The open decisions of the version shown, in the index's order: the Feedback tab's first group. */
 export const decisionRows = (
-  index: BundleIndex | null,
+  index: VersionIndex | null,
   threads: readonly Thread[],
 ): readonly DecisionRow[] =>
   openDecisions(index, threads).map((target) => ({

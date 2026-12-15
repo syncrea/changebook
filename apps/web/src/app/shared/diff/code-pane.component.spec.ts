@@ -5,6 +5,11 @@ import { parseReference } from '@changebook/format';
 
 import { ChangeStore } from '../../data/change.store';
 import { CommentModeStore } from '../../data/comment-mode.store';
+import {
+  FilePartsStore,
+  NO_FILES,
+  type LoadedFiles,
+} from '../../data/file-parts.store';
 import { provideMockApi } from '../../data/mock/mock-api';
 import { planVersionOf } from '../../data/mock/mock-data';
 import { SHOUT_PLAN } from '../../data/mock/plan-bundles';
@@ -26,6 +31,7 @@ const PLAN = SHOUT_PLAN.id;
           [reference]="reference"
           [parsed]="parsed"
           [index]="index"
+          [files]="fileParts.files()"
           [bundleId]="id"
           [version]="1"
           [threads]="threads.placed()"
@@ -39,6 +45,7 @@ const PLAN = SHOUT_PLAN.id;
 class HostComponent {
   readonly version = inject(VersionStore);
   readonly threads = inject(ThreadsStore);
+  readonly fileParts = inject(FilePartsStore);
   readonly id = PLAN;
   readonly reference = 'code:src/greet.ts#L4-L8';
   readonly parsed = (() => {
@@ -53,20 +60,36 @@ describe('the code pane on a file the change does not touch', () => {
     document.body.innerHTML = '';
   });
 
-  it('shows the whole file, marks the referenced lines and says it is unchanged', async () => {
+  it('says the file is loading until it arrives, or that it failed, then shows it whole with the referenced lines marked', async () => {
     TestBed.configureTestingModule({ providers: [provideRouter([])] });
     const fixture = TestBed.createComponent(CodePaneComponent);
     const reference = 'code:src/greet.ts#L4-L8';
     const parsed = parseReference(reference);
     if (!parsed.ok) throw new Error('not a reference');
+    const plan = planVersionOf(SHOUT_PLAN);
     fixture.componentRef.setInput('reference', reference);
     fixture.componentRef.setInput('parsed', parsed.value);
-    fixture.componentRef.setInput('index', planVersionOf(SHOUT_PLAN).index);
+    fixture.componentRef.setInput('index', plan.index);
+    fixture.componentRef.setInput('files', NO_FILES);
     fixture.componentRef.setInput('bundleId', PLAN);
     fixture.componentRef.setInput('version', 1);
     fixture.componentRef.setInput('threads', []);
     await fixture.whenStable();
     const element = fixture.nativeElement as HTMLElement;
+    const status = (): string | null | undefined =>
+      element.querySelector('app-file-loading [role]')?.getAttribute('role');
+    expect(status()).toBe('status');
+    expect(element.querySelector('[data-cb-target]')).toBeNull();
+    const failed: LoadedFiles = { parts: () => undefined, failed: () => true };
+    fixture.componentRef.setInput('files', failed);
+    await fixture.whenStable();
+    expect(status()).toBe('alert');
+    fixture.componentRef.setInput('files', {
+      parts: plan.parts,
+      failed: () => false,
+    });
+    await fixture.whenStable();
+    expect(status()).toBeUndefined();
     expect(element.querySelector('app-file-facts')?.textContent).toContain(
       'Unchanged',
     );
@@ -91,6 +114,7 @@ describe('the code pane on a file the change does not touch', () => {
       providers: [
         ChangeStore,
         VersionStore,
+        FilePartsStore,
         ThreadsStore,
         CommentModeStore,
         provideRouter([{ path: '**', children: [] }]),
@@ -101,6 +125,9 @@ describe('the code pane on a file the change does not touch', () => {
     document.body.append(fixture.nativeElement as HTMLElement);
     await TestBed.inject(ChangeStore).open(PLAN);
     await TestBed.inject(VersionStore).open(PLAN, 1);
+    expect(await TestBed.inject(FilePartsStore).load('src/greet.ts')).toBe(
+      true,
+    );
     const threads = TestBed.inject(ThreadsStore);
     await threads.load(PLAN, 1);
     const settle = async (): Promise<void> => {

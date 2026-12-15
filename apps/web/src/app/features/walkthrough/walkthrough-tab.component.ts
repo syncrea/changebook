@@ -16,11 +16,13 @@ import {
   ViewContainerRef,
 } from '@angular/core';
 import { DomSanitizer } from '@angular/platform-browser';
-import { resolveReference } from '@changebook/format';
+import { locateReference } from '@changebook/format';
 import { apiPaths } from '@changebook/format/contract';
 
 import { CommentModeStore } from '../../data/comment-mode.store';
+import { FilePartsStore } from '../../data/file-parts.store';
 import { ReferenceService } from '../../data/reference.service';
+import { fileOf } from '../../data/references';
 import { ThreadsStore } from '../../data/threads.store';
 import { VersionStore } from '../../data/version.store';
 import { IconComponent } from '../../shared/icon.component';
@@ -268,7 +270,15 @@ const plural = (n: number, one: string, many: string): string =>
           <app-icon [name]="p.content.icon" class="size-3.5 text-mist" />
           <span class="truncate font-medium">{{ p.content.label }}</span>
         </div>
-        @if (p.content.code) {
+        @if (p.content.loading; as loading) {
+          <p class="m-0 px-3 py-2.5 text-note text-mist">
+            {{
+              loading === 'failed'
+                ? 'The text could not be loaded.'
+                : 'Loading the text…'
+            }}
+          </p>
+        } @else if (p.content.code) {
           <pre
             class="m-0 overflow-hidden px-3 py-2 text-code break-all whitespace-pre-wrap text-ink"
             >{{ p.content.text }}</pre
@@ -291,6 +301,7 @@ const plural = (n: number, one: string, many: string): string =>
 })
 export class WalkthroughTabComponent {
   readonly version = inject(VersionStore);
+  readonly #files = inject(FilePartsStore);
   readonly threads = inject(ThreadsStore);
   readonly mode = inject(CommentModeStore);
   readonly refs = inject(ReferenceService);
@@ -327,7 +338,7 @@ export class WalkthroughTabComponent {
           }),
       ...(index === null
         ? {}
-        : { resolves: (ref: string) => resolveReference(index, ref).ok }),
+        : { resolves: (ref: string) => locateReference(index, ref).ok }),
     };
   });
 
@@ -391,7 +402,7 @@ export class WalkthroughTabComponent {
 
   readonly endLine = computed(() => {
     const steps = this.steps().length - 1;
-    const files = this.version.index()?.patch.length ?? 0;
+    const files = this.version.index()?.files.length ?? 0;
     const open = this.threads.open().length;
     return `${plural(steps, 'step', 'steps')}, ${plural(files, 'file', 'files')}, ${plural(open, 'open thread', 'open threads')}.`;
   });
@@ -401,7 +412,7 @@ export class WalkthroughTabComponent {
     const shown = this.#preview();
     const index = this.version.index();
     if (shown === null || index === null) return null;
-    const content = previewOf(index, shown.ref);
+    const content = previewOf(index, this.#files.files(), shown.ref);
     if (content === undefined) return null;
     const below = shown.rect.bottom < window.innerHeight * 0.6;
     return {
@@ -513,8 +524,15 @@ export class WalkthroughTabComponent {
     this.refs.open(request.ref, request.event);
   }
 
+  /** Shows a reference's preview, loading its file first when it is a diff's or a file's (lean-version-index D7). */
   showPreview(preview: RefPreview | null): void {
     this.#preview.set(preview);
+    const index = this.version.index();
+    const file =
+      preview === null || index === null
+        ? undefined
+        : fileOf(index, preview.ref);
+    if (file !== undefined) void this.#files.load(file);
   }
 
   /** Keeps the step a move went to marked until its scrolling ends (the page may not reach it). */

@@ -1,7 +1,7 @@
 import {
   filesFromTexts,
   indexBundle,
-  type BundleIndex,
+  type VersionIndex,
 } from '@changebook/format';
 
 import examples from '../../data/mock/example-bundles.json';
@@ -49,14 +49,14 @@ Needs the format first.
 - [ ] 2.1 The README.
 `;
 
-/** The example bundle's index, its OpenSpec files replaced by `texts`. */
+/** The example bundle's skeleton index, its OpenSpec files replaced by `texts`. */
 export const exampleIndex = (
   texts: Readonly<Record<string, string>> = {},
-): BundleIndex =>
-  indexBundle(filesFromTexts({ ...examples['hello-bundle'], ...texts }));
+): VersionIndex =>
+  indexBundle(filesFromTexts({ ...examples['hello-bundle'], ...texts })).index;
 
 /** The example with the rich spec and tasks above. */
-export const richIndex = (): BundleIndex =>
+export const richIndex = (): VersionIndex =>
   exampleIndex({
     'openspec/specs/greeting/spec.md': RICH_SPEC,
     'openspec/tasks.md': RICH_TASKS,

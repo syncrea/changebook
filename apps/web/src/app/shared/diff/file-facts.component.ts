@@ -1,5 +1,5 @@
 import { Component, computed, input } from '@angular/core';
-import type { PatchFile } from '@changebook/format';
+import type { FileSummary } from '@changebook/format';
 
 /** "referenced in 2 places", or nothing for none. */
 export const referencedText = (count: number): string =>
@@ -25,11 +25,11 @@ export const referencedText = (count: number): string =>
         <span class="min-w-0 truncate font-mono">from {{ oldPath }}</span>
       }
       <span class="font-mono tabular-nums">
-        @if (f.additions > 0) {
-          <span class="text-add-text">+{{ f.additions }}</span>
+        @if (f.added > 0) {
+          <span class="text-add-text">+{{ f.added }}</span>
         }
-        @if (f.deletions > 0) {
-          <span class="text-del-text"> −{{ f.deletions }}</span>
+        @if (f.deleted > 0) {
+          <span class="text-del-text"> −{{ f.deleted }}</span>
         }
       </span>
     } @else {
@@ -43,7 +43,7 @@ export const referencedText = (count: number): string =>
 })
 export class FileFactsComponent {
   /** The touched file; null for a context file, which this change does not touch. */
-  readonly file = input.required<PatchFile | null>();
+  readonly file = input.required<FileSummary | null>();
   readonly references = input(0);
 
   readonly referenced = computed(() => referencedText(this.references()));

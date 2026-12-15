@@ -1,16 +1,18 @@
 import { TestBed } from '@angular/core/testing';
-import { parseTarget, type BundleIndex } from '@changebook/format';
+import { parseTarget, type VersionIndex } from '@changebook/format';
 
+import { NO_FILES } from '../../data/file-parts.store';
 import { SpecPaneComponent, specPaneBody } from './spec-pane.component';
 import { exampleIndex, richIndex } from './spec-fixture.spec-support';
 
-const show = async (index: BundleIndex, reference: string) => {
+const show = async (index: VersionIndex, reference: string) => {
   const fixture = TestBed.createComponent(SpecPaneComponent);
   const parsed = parseTarget(reference);
   if (!parsed.ok) throw new Error(reference);
   fixture.componentRef.setInput('reference', reference);
   fixture.componentRef.setInput('parsed', parsed.value);
   fixture.componentRef.setInput('index', index);
+  fixture.componentRef.setInput('files', NO_FILES);
   fixture.componentRef.setInput('bundleId', 'hello-name');
   fixture.componentRef.setInput('version', 1);
   fixture.componentRef.setInput('threads', []);

@@ -5,7 +5,7 @@ import {
 } from '@changebook/format';
 import type { RequestFailure } from '../../data/request';
 
-import { seedChanges } from '../../data/mock/mock-data';
+import { seedChanges, sourceOf } from '../../data/mock/mock-data';
 import {
   compareFailure,
   filesOf,
@@ -27,8 +27,8 @@ const example = () => {
   const [v1, v2] = hello.versions;
   if (v1 === undefined || v2 === undefined) throw new Error('two versions');
   const result = compareVersions(
-    v1.index,
-    v2.index,
+    sourceOf(v1),
+    sourceOf(v2),
     hello.versions.map((v) => v.bundle),
   );
   if (!result.ok) throw new Error(result.error.message);

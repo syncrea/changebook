@@ -1,5 +1,9 @@
 import { Component, computed, input } from '@angular/core';
-import { formatReference, type BundleIndex } from '@changebook/format';
+import {
+  formatReference,
+  type FileParts,
+  type VersionIndex,
+} from '@changebook/format';
 import type { Thread } from '@changebook/format/contract';
 
 import { dockLinesOf } from './lines';
@@ -64,12 +68,15 @@ import { dockLinesOf } from './lines';
   `,
 })
 export class CommentFixtureComponent {
-  readonly index = input.required<BundleIndex>();
+  readonly index = input.required<VersionIndex>();
+  /** The parts of the version's files: the first file's diff gives the lines. */
+  readonly parts = input.required<FileParts>();
   readonly threads = input<readonly Thread[]>([]);
 
   readonly steps = computed(() => this.index().walkthrough?.steps ?? []);
   readonly lines = computed(() => {
-    const file = this.index().patch[0];
+    const path = this.index().files[0]?.path;
+    const file = path === undefined ? undefined : this.parts()(path)?.diff;
     if (file === undefined) return [];
     const docked = dockLinesOf(this.threads(), file.path);
     return file.hunks.flatMap((hunk) =>

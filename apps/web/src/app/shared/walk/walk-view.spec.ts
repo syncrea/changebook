@@ -1,6 +1,7 @@
 import { parseWalkthrough } from '@changebook/format';
 import type { Thread } from '@changebook/format/contract';
 
+import { NO_FILES, type LoadedFiles } from '../../data/file-parts.store';
 import { versionOf } from '../../data/mock/mock-data';
 import { previewOf, PREVIEW_LINES } from './ref-preview';
 import {
@@ -10,7 +11,9 @@ import {
   stepViewsOf,
 } from './walk-view';
 
-const example = versionOf('hello-bundle-v2').index;
+const version = versionOf('hello-bundle-v2');
+const example = version.index;
+const loaded: LoadedFiles = { parts: version.parts, failed: () => false };
 
 const thread = (
   target: string,
@@ -113,11 +116,12 @@ describe('the walkthrough as the tab shows it', () => {
 
 describe('previews of references', () => {
   it(`shows at most ${PREVIEW_LINES} lines of code and says how many more there are`, () => {
-    const preview = previewOf(example, 'code:src/greet.ts');
+    const preview = previewOf(example, loaded, 'code:src/greet.ts');
     expect(preview?.code).toBe(true);
     const lines =
-      example.contents['files/after/src/greet.ts']
-        ?.replace(/\n+$/, '')
+      version
+        .parts('src/greet.ts')
+        ?.contents?.new?.replace(/\n+$/, '')
         .split('\n').length ?? 0;
     expect(preview?.text.split('\n').length).toBe(
       Math.min(lines, PREVIEW_LINES),
@@ -126,9 +130,24 @@ describe('previews of references', () => {
   });
 
   it('shows the first paragraph of prose, and nothing for a reference that does not resolve', () => {
-    const preview = previewOf(example, 'spec:greeting#greet-by-name');
+    const preview = previewOf(example, NO_FILES, 'spec:greeting#greet-by-name');
     expect(preview?.code).toBe(false);
     expect(preview?.text).not.toContain('\n\n');
-    expect(previewOf(example, 'spec:greeting#nothing-here')).toBeUndefined();
+    expect(
+      previewOf(example, NO_FILES, 'spec:greeting#nothing-here'),
+    ).toBeUndefined();
+  });
+
+  it('names a diff whose file has not arrived and says it is loading, or that it failed', () => {
+    const waiting = previewOf(example, NO_FILES, 'patch:src/greet.ts#L4-L8');
+    expect(waiting).toMatchObject({ code: true, loading: 'loading', text: '' });
+    expect(waiting?.label).toContain('src/greet.ts');
+    const failed: LoadedFiles = { parts: () => undefined, failed: () => true };
+    expect(
+      previewOf(example, failed, 'patch:src/greet.ts#L4-L8')?.loading,
+    ).toBe('failed');
+    expect(
+      previewOf(example, loaded, 'patch:src/greet.ts#L4-L8')?.loading,
+    ).toBeUndefined();
   });
 });

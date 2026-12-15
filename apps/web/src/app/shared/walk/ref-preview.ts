@@ -1,10 +1,12 @@
 import {
-  resolveReference,
-  type BundleIndex,
+  locateReference,
+  readTarget,
   type ReferenceKind,
+  type VersionIndex,
 } from '@changebook/format';
 
 import type { IconName } from '../icons';
+import { fileLoad, type LoadedFiles } from '../../data/file-parts.store';
 import { parsedOf } from '../../data/references';
 
 /** The preview of a reference on hover (D4): its label and the start of its text. */
@@ -16,6 +18,8 @@ export interface RefPreviewContent {
   readonly code: boolean;
   /** Lines left out after the first {@link PREVIEW_LINES}. */
   readonly more: number;
+  /** A file's text still on its way, or (`failed`) that could not be loaded: the preview shows a line saying so. */
+  readonly loading?: 'loading' | 'failed';
 }
 
 /** At most this many lines of a diff or file show in a preview. */
@@ -32,15 +36,34 @@ const ICONS: Readonly<Record<ReferenceKind, IconName>> = {
   bundle: 'walkthrough',
 };
 
-/** What a reference's preview shows, or undefined when it does not resolve. */
+/**
+ * What a reference's preview shows, or undefined when it does not resolve. A diff's or a file's text comes from
+ * `files`; until it is there the preview names the target and says it is loading (lean-version-index D7).
+ */
 export const previewOf = (
-  index: BundleIndex,
+  index: VersionIndex,
+  files: LoadedFiles,
   ref: string,
 ): RefPreviewContent | undefined => {
   const parsed = parsedOf(ref);
-  const target = resolveReference(index, ref);
-  if (parsed === undefined || !target.ok) return undefined;
+  const located = locateReference(index, ref);
+  if (parsed === undefined || !located.ok) return undefined;
   const code = parsed.kind === 'patch' || parsed.kind === 'code';
+  const target = readTarget(index, files.parts, ref);
+  if (!target.ok) {
+    const path = located.value.path;
+    if (target.error.code !== 'not-loaded' || path === undefined)
+      return undefined;
+    const load = fileLoad(files, path);
+    return {
+      icon: ICONS[parsed.kind],
+      label: located.value.label,
+      text: '',
+      code,
+      more: 0,
+      loading: load === 'failed' ? 'failed' : 'loading',
+    };
+  }
   if (code) {
     const lines = target.value.text.replace(/\n+$/, '').split('\n');
     return {

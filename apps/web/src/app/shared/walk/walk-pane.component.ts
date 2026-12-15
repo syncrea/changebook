@@ -8,14 +8,15 @@ import {
 } from '@angular/core';
 import { DomSanitizer } from '@angular/platform-browser';
 import {
-  resolveReference,
-  type BundleIndex,
+  locateReference,
   type Reference,
+  type VersionIndex,
 } from '@changebook/format';
 import { apiPaths, type Thread } from '@changebook/format/contract';
 
 import { openFigure, VIEW_LARGE_CLASSES } from '../figure/figure';
 import { IconComponent } from '../icon.component';
+import type { LoadedFiles } from '../../data/file-parts.store';
 import type { PaneContentOutputs } from '../pane/pane-content';
 import {
   renderMarkdown,
@@ -44,7 +45,7 @@ type WalkTarget =
   | { readonly kind: 'missing' };
 
 const walkTarget = (
-  index: BundleIndex,
+  index: VersionIndex,
   parsed: Extract<Reference, { kind: 'walk' }>,
 ): WalkTarget => {
   const step = stepViewsOf(index.walkthrough).find(
@@ -71,12 +72,12 @@ const walkTarget = (
 
 /** What the pane shows for a reference of this pane's kinds in a version. */
 export const walkTargetOf = (
-  index: BundleIndex,
+  index: VersionIndex,
   parsed: Reference,
   reference: string,
   assetUrl: (path: string) => string,
 ): WalkTarget => {
-  if (!resolveReference(index, reference).ok) return { kind: 'missing' };
+  if (!locateReference(index, reference).ok) return { kind: 'missing' };
   switch (parsed.kind) {
     case 'asset':
       return { kind: 'image', path: parsed.path, src: assetUrl(parsed.path) };
@@ -157,7 +158,9 @@ export class WalkPaneComponent {
 
   readonly reference = input.required<string>();
   readonly parsed = input.required<Reference>();
-  readonly index = input.required<BundleIndex>();
+  readonly index = input.required<VersionIndex>();
+  /** Unused here: these targets are not files. */
+  readonly files = input.required<LoadedFiles>();
   readonly bundleId = input.required<string>();
   readonly version = input.required<number>();
   readonly threads = input.required<readonly Thread[]>();
@@ -171,7 +174,7 @@ export class WalkPaneComponent {
     const n = this.version();
     return {
       assetUrl: (path: string) => apiPaths.versionFile(id, n, `assets/${path}`),
-      resolves: (ref: string) => resolveReference(index, ref).ok,
+      resolves: (ref: string) => locateReference(index, ref).ok,
     };
   });
 

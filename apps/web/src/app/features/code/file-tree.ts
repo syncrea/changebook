@@ -1,4 +1,4 @@
-import type { ChangeKind, PatchFile } from '@changebook/format';
+import type { ChangeKind, FileSummary } from '@changebook/format';
 
 /** What happened to a file in the tree: a change kind, or `unchanged` for a context file (add-plan-phase D6). */
 export type TreeChange = ChangeKind | 'unchanged';
@@ -29,8 +29,8 @@ export interface TreeFolder {
 
 export type TreeNode = TreeFile | TreeFolder;
 
-/** What the tree needs of a file. */
-type Entry = Pick<PatchFile, 'path' | 'additions' | 'deletions'> & {
+/** What the tree needs of a file (a touched file's summary). */
+type Entry = Pick<FileSummary, 'path' | 'added' | 'deleted'> & {
   readonly change: TreeChange;
 };
 
@@ -92,8 +92,8 @@ const nodesOf = (
         path: file.path,
         name: file.path.split('/').at(-1) ?? file.path,
         change: file.change,
-        additions: file.additions,
-        deletions: file.deletions,
+        additions: file.added,
+        deletions: file.deleted,
         threads: threads.get(file.path) ?? 0,
         depth,
       }),
@@ -106,7 +106,7 @@ const nodesOf = (
  * folded into one path; each file with its change kind, its counts and its open threads.
  */
 export const fileTree = (
-  files: readonly PatchFile[],
+  files: readonly Entry[],
   threads: ReadonlyMap<string, number> = new Map(),
 ): readonly TreeNode[] => nodesOf(draftOf(files), '', 0, threads);
 
@@ -123,8 +123,8 @@ export const contextTree = (
       paths.map((path) => ({
         path,
         change: 'unchanged',
-        additions: 0,
-        deletions: 0,
+        added: 0,
+        deleted: 0,
       })),
     ),
     '',

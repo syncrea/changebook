@@ -1,6 +1,12 @@
 import type { Type } from '@angular/core';
-import type { BundleIndex, Reference, ReferenceKind } from '@changebook/format';
+import type {
+  Reference,
+  ReferenceKind,
+  VersionIndex,
+} from '@changebook/format';
 import type { Thread } from '@changebook/format/contract';
+
+import type { LoadedFiles } from '../../data/file-parts.store';
 
 /**
  * What the context pane gives the part that shows a target (add-web D3). Every pane content component declares
@@ -11,8 +17,13 @@ export interface PaneContentInputs {
   readonly reference: string;
   /** The same, parsed (`parseTarget` of `@changebook/format`). */
   readonly parsed: Reference;
-  /** The version's index: patch, walkthrough, OpenSpec, contents, targets, back-links. */
-  readonly index: BundleIndex;
+  /** The version's skeleton index: file summaries, walkthrough, OpenSpec, targets, back-links. */
+  readonly index: VersionIndex;
+  /**
+   * The version's files as they have arrived (lean-version-index D7). The change page loads the file the reference
+   * names; a pane content shows a loading line until it is here (`fileLoad`).
+   */
+  readonly files: LoadedFiles;
   readonly bundleId: string;
   readonly version: number;
   /**
