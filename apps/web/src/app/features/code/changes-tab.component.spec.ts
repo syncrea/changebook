@@ -88,7 +88,7 @@ describe('the Changes tab of a large change (lean-version-index D6, D7)', () => 
     document.body.innerHTML = '';
   });
 
-  const setUp = async (url = `/c/${ID}?tab=changes`) => {
+  const setUp = async (url = `/c/${ID}?tab=changes`, holdDiffs = false) => {
     const sent: string[] = [];
     TestBed.configureTestingModule({
       providers: [
@@ -105,7 +105,9 @@ describe('the Changes tab of a large change (lean-version-index D6, D7)', () => 
             const server = TestBed.inject(MOCK_SERVER);
             return (input: string, init?: RequestInit) => {
               sent.push(input);
-              return server.fetch(input, init);
+              return holdDiffs && input.includes('/diff/')
+                ? new Promise<Response>(() => undefined)
+                : server.fetch(input, init);
             };
           },
         },
@@ -205,6 +207,23 @@ describe('the Changes tab of a large change (lean-version-index D6, D7)', () => 
     await settle();
     expect(sheet(2).querySelector('[data-file-body]')).not.toBeNull();
     expect(sheet(1).querySelector(line3)).not.toBeNull();
+  });
+
+  it("keeps the loading line in sight under the file's header while a body loads into its estimated box", async () => {
+    const { sheet, settle } = await setUp(`/c/${ID}?tab=changes`, true);
+    FakeObserver.enter(
+      sheet(1).querySelector('header')?.nextElementSibling as Element,
+    );
+    await settle();
+    const box = sheet(1).querySelector('[data-file-loading]') as HTMLElement;
+    expect(parseFloat(box.style.minHeight)).toBeGreaterThan(0);
+    const line = box.querySelector('app-file-loading') as HTMLElement;
+    expect(line.querySelector('[role="status"]')?.textContent).toContain(
+      'Loading the diff',
+    );
+    // Sticky within the box, just below the sticky bar and the file's sticky header.
+    expect(line.classList).toContain('sticky');
+    expect(line.classList).toContain('top-bar-11');
   });
 
   it('goes to a distant file from the tree only once its diff is shown (spec "From the tree to a distant file")', async () => {

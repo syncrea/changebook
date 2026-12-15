@@ -6,15 +6,6 @@ file. Newest ideas at the end of their section; reorder freely.
 
 ## Next
 
-### A leaner version index
-
-The stored index of `add-plan-phase` v3 (151 touched files, +11k lines) is 33 MB of JSON: `targets` 21 MB, `patch`
-6.6 MB, `contents` 5 MB. Parsed it takes about 170 MB, and placing comment threads loads it whole. That crashed the
-server on 2026-12-15 (Node's default heap, 256 MB in the 512 MB container). The hotfix (`5507470`: requests share
-one read; `5799136`: the image sets a 384 MB heap) only buys headroom. Find out what `targets` holds per line and who
-reads it (web version payload, API placement, CLI `refs`), then store less: derive per-line targets on demand, or give
-placement a slimmer source. Bumps `INDEX_VERSION` if the stored shape changes.
-
 ## Later
 
 ### The orchestrate skill publishes plans
