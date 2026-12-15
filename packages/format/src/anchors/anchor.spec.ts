@@ -1,4 +1,6 @@
-import { indexBundle } from '../index/build.js';
+import type { BundleFiles } from '../files.js';
+import { indexBundle, versionSource } from '../index/build.js';
+import type { FileParts, VersionSource } from '../index/types.js';
 import {
   buildBundle,
   numberedLines,
@@ -9,10 +11,15 @@ import { loadExample } from '../testing/examples.js';
 import {
   anchorPartsOf,
   placeAnchor,
+  placementFiles,
   quoteOf,
   snapshotOf,
   type Anchor,
 } from './anchor.js';
+
+/** A bundle's skeleton with the parts of all its files. */
+const indexed = (files: BundleFiles): VersionSource =>
+  versionSource(indexBundle(files));
 
 const BASE = numberedLines(30);
 const V2 = BASE.replace('line 12\n', 'line 12 checks the key\n');
@@ -34,7 +41,7 @@ const version = (
   } = {},
 ) => {
   const path = options.path ?? 'src/guard.ts';
-  return indexBundle(
+  return indexed(
     buildBundle({
       version: n,
       files: {
@@ -201,8 +208,8 @@ describe('placeAnchor', () => {
   });
 
   it("keeps a comment on the example's first step in version 2", () => {
-    const v1 = indexBundle(loadExample('hello-bundle'));
-    const next = indexBundle(loadExample('hello-bundle-v2'));
+    const v1 = indexed(loadExample('hello-bundle'));
+    const next = indexed(loadExample('hello-bundle-v2'));
     const target = 'walk:first-the-greeting-takes-a-name/1';
     const anchor = anchorOn(v1, target, {
       exact: 'falls back to world',
@@ -224,7 +231,7 @@ describe('anchors on list items (add-list-items-and-quick-decisions)', () => {
     '  - (*) No, warn only',
   ];
   const design = (n: number, items: readonly string[]) =>
-    indexBundle(
+    indexed(
       buildBundle({
         version: n,
         files: { 'src/a.ts': { before: 'a\n', after: 'b\n' } },
@@ -321,8 +328,8 @@ describe('anchors on list items (add-list-items-and-quick-decisions)', () => {
 
 describe('the example decision', () => {
   it('is open in version 1 and changed once version 2 answers it', () => {
-    const v1 = indexBundle(loadExample('hello-bundle'));
-    const v2 = indexBundle(loadExample('hello-bundle-v2'));
+    const v1 = indexed(loadExample('hello-bundle'));
+    const v2 = indexed(loadExample('hello-bundle-v2'));
     const target = 'openspec:design#open-questions~1';
     const parts = anchorPartsOf(v1, target);
     if (!parts.ok) throw new Error(parts.error.reason);
@@ -341,7 +348,7 @@ describe('threads from plan to build (add-plan-phase D7)', () => {
     n: number,
     steps: Readonly<Record<string, readonly string[]>>,
   ) =>
-    indexBundle(
+    indexed(
       buildBundle({
         version: n,
         files: { 'src/a.ts': { before: 'a\n', after: 'b\n' } },
@@ -421,10 +428,10 @@ describe('threads from plan to build (add-plan-phase D7)', () => {
   });
 
   describe('lines of an unchanged file', () => {
-    const v1 = indexBundle(planBundle());
+    const v1 = indexed(planBundle());
     const onLine = anchorOn(v1, 'code:src/greet.ts#L1');
     const touching = (after: string) =>
-      indexBundle(
+      indexed(
         buildBundle({
           version: 2,
           files: { 'src/greet.ts': { before: PLAN_CONTEXT_FILE, after } },
@@ -450,7 +457,7 @@ describe('threads from plan to build (add-plan-phase D7)', () => {
           touching(PLAN_CONTEXT_FILE.replace('Hello, world', 'Hello')),
         ),
       ).toEqual({ result: 'changed', target: 'code:src/greet.ts#L1' });
-      const without = indexBundle(
+      const without = indexed(
         buildBundle({
           version: 2,
           files: { 'src/b.ts': { after: 'b\n' } },
@@ -461,7 +468,7 @@ describe('threads from plan to build (add-plan-phase D7)', () => {
     });
 
     it('stay in a later plan that still holds the file, the whole file too', () => {
-      const v2 = indexBundle(
+      const v2 = indexed(
         planBundle({
           version: 2,
           context: { 'src/greet.ts': `// new\n${PLAN_CONTEXT_FILE}` },
@@ -473,7 +480,7 @@ describe('threads from plan to build (add-plan-phase D7)', () => {
       });
       const whole = anchorOn(v1, 'code:src/greet.ts');
       expect(
-        placeAnchor(whole, v1, indexBundle(planBundle({ version: 2 }))),
+        placeAnchor(whole, v1, indexed(planBundle({ version: 2 }))),
       ).toEqual({
         result: 'same',
         target: 'code:src/greet.ts',
@@ -487,8 +494,8 @@ describe('threads from plan to build (add-plan-phase D7)', () => {
 });
 
 describe('the example plan and its build (add-plan-phase D11)', () => {
-  const plan = indexBundle(loadExample('hello-plan'));
-  const build = indexBundle(loadExample('hello-plan-v2'));
+  const plan = indexed(loadExample('hello-plan'));
+  const build = indexed(loadExample('hello-plan-v2'));
   const thread = (target: string): Anchor => {
     const parts = anchorPartsOf(plan, target);
     if (!parts.ok) throw new Error(parts.error.reason);
@@ -528,5 +535,64 @@ describe('the example plan and its build (add-plan-phase D11)', () => {
   it('bundles the unchanged file in the plan, not in the build', () => {
     expect(plan.context).toEqual(['src/greet.ts']);
     expect(build.context).toEqual([]);
+  });
+});
+
+describe('placing over file parts (lean-version-index D4)', () => {
+  /** A version whose parts count the files asked for and hold only `loaded`, if given. */
+  const counting = (
+    source: VersionSource,
+    loaded?: readonly string[],
+  ): { readonly source: VersionSource; readonly asked: string[] } => {
+    const asked: string[] = [];
+    const parts: FileParts = (path) => {
+      asked.push(path);
+      return loaded === undefined || loaded.includes(path)
+        ? source.parts(path)
+        : undefined;
+    };
+    return { source: { ...source, parts }, asked };
+  };
+  const v3 = version(3, numberedLines(5, 'new') + V2);
+
+  it('reads no file to place a walkthrough anchor', () => {
+    const from = counting(v2, []);
+    const to = counting(v3, []);
+    expect(placementFiles('walk:guard/3', from.source, to.source)).toEqual([]);
+    expect(
+      placeAnchor(anchorOn(v2, 'walk:guard/3'), from.source, to.source),
+    ).toEqual({ result: 'same', target: 'walk:guard/3' });
+    expect([...from.asked, ...to.asked]).toEqual([]);
+  });
+
+  it('reads only the files placementFiles names, in the later version', () => {
+    const renamed = version(3, V2, { path: 'src/check.ts' });
+    for (const [later, path] of [
+      [v3, 'src/guard.ts'],
+      [renamed, 'src/check.ts'],
+    ] as const) {
+      const needed = placementFiles(onLines.target, v2, later);
+      expect(needed).toEqual([path]);
+      const from = counting(v2, []);
+      const to = counting(later, needed);
+      expect(placeAnchor(onLines, from.source, to.source).result).not.toBe(
+        'outdated',
+      );
+      expect(from.asked).toEqual([]);
+      expect(new Set(to.asked)).toEqual(new Set(needed));
+    }
+  });
+
+  it('names the context file for a code: anchor on an unchanged file', () => {
+    const plan = indexed(planBundle());
+    expect(placementFiles('code:src/greet.ts#L3-L5', plan, plan)).toEqual([
+      'src/greet.ts',
+    ]);
+  });
+
+  it('refuses to place a line anchor without the file it needs', () => {
+    expect(() => placeAnchor(onLines, v2, counting(v3, []).source)).toThrow(
+      /not loaded/,
+    );
   });
 });

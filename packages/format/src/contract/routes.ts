@@ -16,6 +16,9 @@ export const apiPaths = {
     `/api/bundles/${e(id)}/versions/${n}`,
   versionFile: (id: string, n: number, path: string): string =>
     `/api/bundles/${e(id)}/versions/${n}/files/${path.split('/').map(e).join('/')}`,
+  /** One touched file's diff (lean-version-index D3). */
+  versionDiff: (id: string, n: number, path: string): string =>
+    `/api/bundles/${e(id)}/versions/${n}/diff/${path.split('/').map(e).join('/')}`,
   archive: (id: string, n: number): string =>
     `/api/bundles/${e(id)}/versions/${n}/archive`,
   compare: (id: string): string => `/api/bundles/${e(id)}/compare`,

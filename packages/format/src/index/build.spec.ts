@@ -5,12 +5,19 @@ import {
   planBundle,
 } from '../testing/build-bundle.js';
 import { loadExample, withFiles, text } from '../testing/examples.js';
-import { backlinksOf, indexBundle } from './build.js';
-import { resolveReference } from './resolve.js';
-import { INDEX_VERSION } from './types.js';
+import { backlinksOf, indexBundle, versionSource } from './build.js';
+import { locateReference, readTarget, targetsOf } from './resolve.js';
+import { INDEX_VERSION, type VersionSource } from './types.js';
+
+/** A bundle's skeleton with the parts of all its files. */
+const indexed = (files: Parameters<typeof indexBundle>[0]): VersionSource =>
+  versionSource(indexBundle(files));
+/** Reads a target with its text, every file loaded. */
+const readAll = (source: VersionSource, ref: string) =>
+  readTarget(source, source.parts, ref);
 
 const example = loadExample('hello-bundle');
-const index = indexBundle(example);
+const index = indexed(example);
 const STEP2 = 'walk:then-the-command-line-passes-it-on';
 
 describe('indexBundle on the example', () => {
@@ -37,14 +44,14 @@ describe('indexBundle on the example', () => {
   });
 
   it('labels a diagram node with its text', () => {
-    expect(resolveReference(index, `${STEP2}/1/main`)).toMatchObject({
+    expect(readAll(index, `${STEP2}/1/main`)).toMatchObject({
       ok: true,
       value: { kind: 'node', label: "Node 'main reads --name'" },
     });
   });
 
   it('resolves a design decision by its short anchor to its section', () => {
-    expect(resolveReference(index, 'openspec:design#d1')).toMatchObject({
+    expect(readAll(index, 'openspec:design#d1')).toMatchObject({
       ok: true,
       value: {
         kind: 'section',
@@ -72,15 +79,16 @@ describe('indexBundle on the example', () => {
     [`${STEP2}/1/nope`, 'no node nope'],
     ['walk:missing', 'no step missing'],
     ['asset:a.png', 'no asset a.png'],
-  ])('says why %s does not resolve', (ref, reason) => {
-    const resolved = resolveReference(index, ref);
-    expect(resolved).toMatchObject({
+  ])('says why %s does not resolve, located or read', (ref, reason) => {
+    const located = locateReference(index, ref);
+    expect(located).toMatchObject({
       ok: false,
       error: {
         code: 'unresolved-reference',
         reason: expect.stringContaining(reason),
       },
     });
+    expect(readAll(index, ref)).toEqual(located);
   });
 
   it.each([
@@ -95,20 +103,27 @@ describe('indexBundle on the example', () => {
     ],
     ['openspec:tasks#1.2', '`main` reads `--name`.'],
   ])('resolves %s to its text', (ref, expected) => {
-    expect(resolveReference(index, ref)).toMatchObject({
+    expect(readAll(index, ref)).toMatchObject({
       ok: true,
       value: { text: expected },
     });
   });
 
-  it('suggests the closest requirement slugs', () => {
-    expect(resolveReference(index, 'spec:greeting#greet-by-nam')).toMatchObject(
-      { ok: false, error: { suggestions: ['greet-by-name'] } },
-    );
+  it('suggests the closest requirement slugs and paths', () => {
+    for (const resolve of [locateReference, readAll]) {
+      expect(resolve(index, 'spec:greeting#greet-by-nam')).toMatchObject({
+        ok: false,
+        error: { suggestions: ['greet-by-name'] },
+      });
+      expect(resolve(index, 'code:src/greet.tx')).toMatchObject({
+        ok: false,
+        error: { suggestions: expect.arrayContaining(['src/greet.ts']) },
+      });
+    }
   });
 
   it('finds an old path and resolves to the new one', () => {
-    const renamed = indexBundle(
+    const renamed = indexed(
       buildBundle({
         files: {
           'src/b.ts': {
@@ -124,7 +139,8 @@ describe('indexBundle on the example', () => {
   });
 
   it('keeps the index plain data', () => {
-    expect(JSON.parse(JSON.stringify(index))).toEqual(index);
+    const { index: skeleton } = indexBundle(example);
+    expect(JSON.parse(JSON.stringify(skeleton))).toEqual(skeleton);
   });
 });
 
@@ -151,7 +167,7 @@ describe('back-links', () => {
         '',
       ].join('\n'),
     });
-    const guard = indexBundle(bundle);
+    const guard = indexed(bundle);
     expect(backlinksOf(guard, 'patch:src/guard.ts#L12')).toEqual([
       'walk:guard/1',
       'walk:guard/2/check',
@@ -164,7 +180,7 @@ describe('back-links', () => {
     const files = withFiles(example, {
       'openspec/design.md': `${text(example, 'openspec/design.md')}\nSee [the diagram](${STEP2}/1/main) and [the step](${STEP2}).\n`,
     });
-    expect(backlinksOf(indexBundle(files), STEP2)).toEqual([
+    expect(backlinksOf(indexed(files), STEP2)).toEqual([
       'openspec:design#open-questions',
     ]);
   });
@@ -208,7 +224,7 @@ Text.
 - **THEN** it prints \`Hello, world\`
 - **AND** it exits with 0
 `;
-  const items = indexBundle(
+  const items = indexed(
     buildBundle({
       files: { 'src/a.ts': { before: 'a\n', after: 'b\n' } },
       walkthrough:
@@ -223,9 +239,7 @@ Text.
   );
 
   it('resolves the third open question with its label', () => {
-    expect(
-      resolveReference(items, 'openspec:design#open-questions~3'),
-    ).toMatchObject({
+    expect(readAll(items, 'openspec:design#open-questions~3')).toMatchObject({
       ok: true,
       value: {
         kind: 'item',
@@ -233,9 +247,7 @@ Text.
         text: 'Third\nThird, nested',
       },
     });
-    expect(
-      resolveReference(items, 'openspec:design#open-questions~3.1'),
-    ).toMatchObject({
+    expect(readAll(items, 'openspec:design#open-questions~3.1')).toMatchObject({
       ok: true,
       value: { label: "Item 3.1 of 'Open Questions'", text: 'Third, nested' },
     });
@@ -262,14 +274,15 @@ Text.
   });
 
   it('counts on through two lists of a section', () => {
-    expect(
-      resolveReference(items, 'openspec:proposal#what-changes~4'),
-    ).toMatchObject({ ok: true, value: { text: 'four' } });
+    expect(readAll(items, 'openspec:proposal#what-changes~4')).toMatchObject({
+      ok: true,
+      value: { text: 'four' },
+    });
   });
 
   it("resolves a scenario's steps", () => {
     expect(
-      resolveReference(items, 'spec:greeting#greet-by-name/no-name~3'),
+      readAll(items, 'spec:greeting#greet-by-name/no-name~3'),
     ).toMatchObject({
       ok: true,
       value: {
@@ -280,26 +293,22 @@ Text.
   });
 
   it('labels a walkthrough item and says how many items there are', () => {
-    expect(resolveReference(items, 'walk:the-guard/2~2')).toMatchObject({
+    expect(readAll(items, 'walk:the-guard/2~2')).toMatchObject({
       ok: true,
       value: { label: "Item 2 of block 2 of 'The guard'", text: 'two' },
     });
-    expect(resolveReference(items, 'walk:the-guard/2~7')).toEqual({
+    expect(readAll(items, 'walk:the-guard/2~7')).toEqual({
       ok: false,
       error: {
         code: 'unresolved-reference',
         reason: 'block 2 of step the-guard has 5 items',
       },
     });
-    expect(
-      resolveReference(items, 'openspec:design#open-questions~9'),
-    ).toMatchObject({
+    expect(readAll(items, 'openspec:design#open-questions~9')).toMatchObject({
       ok: false,
       error: { reason: "'Open Questions' has 4 items" },
     });
-    expect(
-      resolveReference(items, 'openspec:design#open-questions~1.1'),
-    ).toMatchObject({
+    expect(readAll(items, 'openspec:design#open-questions~1.1')).toMatchObject({
       ok: false,
       error: { reason: "item 1 of 'Open Questions' has 0 items" },
     });
@@ -307,19 +316,22 @@ Text.
 });
 
 describe('context files (add-plan-phase D4)', () => {
-  const plan = indexBundle(
+  const plan = indexed(
     planBundle({ context: { 'src/greet.ts': numberedLines(8) } }),
   );
 
   it('lists them, reads them and makes each a file target', () => {
     expect(plan.context).toEqual(['src/greet.ts']);
-    expect(plan.contents['files/context/src/greet.ts']).toBe(numberedLines(8));
-    expect(plan.targets).toContainEqual({
+    expect(plan.contextFiles).toEqual([{ path: 'src/greet.ts', lines: 8 }]);
+    expect(targetsOf(plan)).toContainEqual({
       ref: 'code:src/greet.ts',
       kind: 'file',
       label: 'src/greet.ts (unchanged)',
-      text: numberedLines(8),
       path: 'src/greet.ts',
+    });
+    expect(readAll(plan, 'code:src/greet.ts')).toMatchObject({
+      ok: true,
+      value: { text: numberedLines(8) },
     });
   });
 
@@ -335,18 +347,16 @@ describe('context files (add-plan-phase D4)', () => {
         lines: { side: 'new', first: 4, last: 8 },
       },
     };
-    expect(resolveReference(plan, 'code:src/greet.ts#L4-L8')).toEqual(lines);
-    expect(resolveReference(plan, 'code:src/greet.ts#old-L4-L8')).toEqual(
-      lines,
-    );
-    expect(resolveReference(plan, 'code:src/greet.ts#L9')).toMatchObject({
+    expect(readAll(plan, 'code:src/greet.ts#L4-L8')).toEqual(lines);
+    expect(readAll(plan, 'code:src/greet.ts#old-L4-L8')).toEqual(lines);
+    expect(readAll(plan, 'code:src/greet.ts#L9')).toMatchObject({
       ok: false,
       error: { reason: 'src/greet.ts has 8 lines' },
     });
   });
 
   it('says that a file is neither touched nor bundled for context', () => {
-    expect(resolveReference(plan, 'code:src/other.ts#L1')).toMatchObject({
+    expect(readAll(plan, 'code:src/other.ts#L1')).toMatchObject({
       ok: false,
       error: {
         code: 'unresolved-reference',
@@ -365,19 +375,19 @@ describe('context files (add-plan-phase D4)', () => {
   });
 
   it('prefers the touched file when a path is both', () => {
-    const both = indexBundle(
+    const both = indexed(
       buildBundle({
         files: { 'src/greet.ts': { before: 'a\n', after: 'b\n' } },
         context: { 'src/greet.ts': PLAN_CONTEXT_FILE },
         walkthrough: '# T\n',
       }),
     );
-    expect(resolveReference(both, 'code:src/greet.ts#L1')).toMatchObject({
+    expect(readAll(both, 'code:src/greet.ts#L1')).toMatchObject({
       ok: true,
       value: { text: 'b', label: 'Line 1 of src/greet.ts' },
     });
     expect(
-      both.targets.filter((t) => t.ref === 'code:src/greet.ts'),
+      targetsOf(both).filter((t) => t.ref === 'code:src/greet.ts'),
     ).toHaveLength(1);
   });
 });

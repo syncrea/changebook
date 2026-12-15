@@ -1,4 +1,5 @@
-import type { BundleIndex } from '../index/types.js';
+import { locateReference } from '../index/resolve.js';
+import type { VersionIndex } from '../index/types.js';
 import type { Limits } from '../limits.js';
 import type { OptionIssue } from '../markdown/items.js';
 import type { MarkdownLink } from '../markdown/lex.js';
@@ -134,7 +135,7 @@ const checkDiagram = (
   return findings;
 };
 
-const stepHasReference = (step: Step, index: BundleIndex): boolean =>
+const stepHasReference = (step: Step, index: VersionIndex): boolean =>
   step.blocks.some((block) => block.kind === 'diagram') ||
   index.refs.some(
     (use) =>
@@ -146,7 +147,7 @@ const stepHasReference = (step: Step, index: BundleIndex): boolean =>
 /** Checks the walkthrough's shape, its blocks and diagrams, and the story warnings (bundle-checks). */
 export const checkWalkthrough = (
   walkthrough: Walkthrough,
-  index: BundleIndex,
+  index: VersionIndex,
   limits: Limits,
 ): readonly Finding[] => {
   const findings: Finding[] = [];
@@ -215,7 +216,7 @@ export const checkWalkthrough = (
 };
 
 /** Checks the links of the OpenSpec documents. */
-export const checkOpenSpecLinks = (index: BundleIndex): readonly Finding[] => {
+export const checkOpenSpecLinks = (index: VersionIndex): readonly Finding[] => {
   const links = [
     ...(index.openspec?.documents ?? []).flatMap((d) => d.links),
     ...(index.openspec?.specs ?? []).flatMap((s) => s.links),
@@ -228,7 +229,7 @@ export const checkOpenSpecLinks = (index: BundleIndex): readonly Finding[] => {
 
 /** Checks every reference made: it parses and resolves; and their number. */
 export const checkReferences = (
-  index: BundleIndex,
+  index: VersionIndex,
   limits: Limits,
 ): readonly Finding[] => {
   const findings: Finding[] = index.refs.flatMap((use) => {
@@ -265,8 +266,8 @@ export const checkReferences = (
 };
 
 /** Warns about touched text files the walkthrough and its diagrams never refer to. */
-export const checkCoverage = (index: BundleIndex): readonly Finding[] => {
-  const textFiles = index.patch
+export const checkCoverage = (index: VersionIndex): readonly Finding[] => {
+  const textFiles = index.files
     .filter((file) => !file.binary)
     .map((file) => file.path);
   const walkRefs = index.refs.filter(
@@ -283,7 +284,11 @@ export const checkCoverage = (index: BundleIndex): readonly Finding[] => {
         )
       : []),
     ...walkRefs.flatMap((use) => {
-      const target = index.targets.find((t) => t.ref === use.target);
+      const located =
+        use.target === undefined
+          ? undefined
+          : locateReference(index, use.target);
+      const target = located?.ok === true ? located.value : undefined;
       const path =
         target?.path ?? /^(?:patch|code):([^#]+)/.exec(use.target ?? '')?.[1];
       return path === undefined
@@ -311,7 +316,7 @@ export const checkCoverage = (index: BundleIndex): readonly Finding[] => {
 };
 
 /** Warns about context files no `code:` reference names (add-plan-phase D4); a touched one is `context-touched`. */
-export const checkContextUse = (index: BundleIndex): readonly Finding[] => {
+export const checkContextUse = (index: VersionIndex): readonly Finding[] => {
   const named = new Set(
     index.refs.flatMap((use) => {
       const parsed = parseReference(use.ref);
@@ -321,7 +326,7 @@ export const checkContextUse = (index: BundleIndex): readonly Finding[] => {
     }),
   );
   const touched = new Set(
-    index.patch.flatMap((file) => [file.path, file.oldPath ?? file.path]),
+    index.files.flatMap((file) => [file.path, file.oldPath ?? file.path]),
   );
   return index.context
     .filter((path) => !named.has(path) && !touched.has(path))
@@ -342,9 +347,9 @@ export const isPlanDocument = (path: string): boolean =>
   path.startsWith('openspec/') || PLAN_DOCUMENT.test(path);
 
 /** Warns when a plan's patch touches files other than plan documents (add-plan-phase D3). */
-export const checkPlan = (index: BundleIndex): readonly Finding[] => {
+export const checkPlan = (index: VersionIndex): readonly Finding[] => {
   if (index.bundle === undefined || phaseOf(index.bundle) !== 'plan') return [];
-  const code = index.patch
+  const code = index.files
     .map((file) => file.path)
     .filter((path) => !isPlanDocument(path));
   return code.length === 0
@@ -371,7 +376,7 @@ const optionFinding =
  * Checks the option lists of quick decisions (add-list-items-and-quick-decisions D5) in the walkthrough and every
  * OpenSpec document: `option-marked` is a warning, every other code an error.
  */
-export const checkOptionLists = (index: BundleIndex): readonly Finding[] => [
+export const checkOptionLists = (index: VersionIndex): readonly Finding[] => [
   ...(index.walkthrough?.optionIssues ?? []).map(optionFinding(WALK)),
   ...(index.openspec?.documents ?? []).flatMap((doc) =>
     doc.optionIssues.map(optionFinding(doc.file)),

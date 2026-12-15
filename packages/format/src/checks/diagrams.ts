@@ -1,4 +1,4 @@
-import type { BundleIndex } from '../index/types.js';
+import type { VersionIndex } from '../index/types.js';
 import type { Finding } from '../schema/finding.js';
 import { error } from './finding.js';
 
@@ -27,7 +27,7 @@ const firstLine = (message: string): string =>
  * error `mermaid-syntax` at the walkthrough line the parser names (else at the diagram's fence).
  */
 export const checkDiagrams = async (
-  index: Pick<BundleIndex, 'walkthrough'>,
+  index: Pick<VersionIndex, 'walkthrough'>,
   parse: DiagramParser,
 ): Promise<readonly Finding[]> => {
   const diagrams = (index.walkthrough?.steps ?? []).flatMap((step) =>

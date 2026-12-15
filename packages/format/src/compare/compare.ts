@@ -1,8 +1,10 @@
 import { diffArrays, structuredPatch } from 'diff';
 
-import { contentPath } from '../index/resolve.js';
-import type { BundleIndex } from '../index/types.js';
-import type { PatchFile } from '../patch/parse.js';
+import type {
+  FileSummary,
+  VersionIndex,
+  VersionSource,
+} from '../index/types.js';
 import { err, ok, type Result } from '../result.js';
 import type { Address, BundleJson } from '../schema/bundle.js';
 
@@ -99,41 +101,57 @@ const compareTexts = (
     : { status: 'changed', hunks: lineDiff(a, b) };
 };
 
+/** A file's final content (a deleted file's before-content), read from the version's parts. */
 const finalContent = (
-  index: BundleIndex,
-  file: PatchFile,
+  source: VersionSource,
+  file: FileSummary,
 ): string | undefined =>
-  index.contents[contentPath(file, file.change === 'deleted' ? 'old' : 'new')];
+  source.parts(file.path)?.contents?.[
+    file.change === 'deleted' ? 'old' : 'new'
+  ];
 
+/**
+ * Compares the touched files (lean-version-index D5): the status from the summaries, equal hashes are unchanged;
+ * only the two contents of a file whose hashes differ are read, one file at a time, and line-diffed.
+ */
 const compareFiles = (
-  a: BundleIndex,
-  b: BundleIndex,
+  a: VersionSource,
+  b: VersionSource,
 ): readonly FileComparison[] => {
-  const paths = [
-    ...new Set([...a.patch.map((f) => f.path), ...b.patch.map((f) => f.path)]),
-  ].sort();
+  const byPath = (source: VersionIndex): ReadonlyMap<string, FileSummary> => {
+    const files = new Map<string, FileSummary>();
+    for (const file of source.files)
+      if (!files.has(file.path)) files.set(file.path, file);
+    return files;
+  };
+  const filesA = byPath(a);
+  const filesB = byPath(b);
+  const paths = [...new Set([...filesA.keys(), ...filesB.keys()])].sort();
   return paths.map((path): FileComparison => {
-    const fa = a.patch.find((f) => f.path === path);
-    const fb = b.patch.find((f) => f.path === path);
+    const fa = filesA.get(path);
+    const fb = filesB.get(path);
     const binary = (fa ?? fb)?.binary ?? false;
     if (fa === undefined) return { path, status: 'added', binary };
     if (fb === undefined) return { path, status: 'removed', binary };
-    const ca = finalContent(a, fa);
-    const cb = finalContent(b, fb);
-    if (ca === undefined || cb === undefined) {
+    if (fa.hash === undefined || fb.hash === undefined) {
       const same =
         fa.change === fb.change &&
         fa.index === fb.index &&
         fa.newMode === fb.newMode;
       return { path, status: same ? 'unchanged' : 'changed', binary };
     }
-    return { path, binary, ...compareTexts(ca, cb) };
+    if (fa.hash === fb.hash) return { path, status: 'unchanged', binary };
+    const ca = finalContent(a, fa);
+    const cb = finalContent(b, fb);
+    return ca === undefined || cb === undefined
+      ? { path, status: 'changed', binary }
+      : { path, binary, ...compareTexts(ca, cb) };
   });
 };
 
 const compareSteps = (
-  a: BundleIndex,
-  b: BundleIndex,
+  a: VersionIndex,
+  b: VersionIndex,
 ): readonly StepComparison[] => {
   const stepsA = a.walkthrough?.steps ?? [];
   const stepsB = b.walkthrough?.steps ?? [];
@@ -167,7 +185,7 @@ const compareSteps = (
   });
 };
 
-const openSpecTexts = (index: BundleIndex): ReadonlyMap<string, string> =>
+const openSpecTexts = (index: VersionIndex): ReadonlyMap<string, string> =>
   new Map([
     ...(index.openspec?.documents ?? []).map((doc): [string, string] => [
       `openspec:${doc.name}`,
@@ -183,8 +201,8 @@ const openSpecTexts = (index: BundleIndex): ReadonlyMap<string, string> =>
   ]);
 
 const compareOpenSpec = (
-  a: BundleIndex,
-  b: BundleIndex,
+  a: VersionIndex,
+  b: VersionIndex,
 ): readonly DocumentComparison[] => {
   const textsA = openSpecTexts(a);
   const textsB = openSpecTexts(b);
@@ -196,12 +214,13 @@ const compareOpenSpec = (
 };
 
 /**
- * Compares two versions of one bundle, given as their indexes (add-bundle-format D14). `between` are the
+ * Compares two versions of one bundle, given as their skeletons with the parts of their files (add-bundle-format
+ * D14, lean-version-index D5): only the contents of files whose hashes differ are read. `between` are the
  * `bundle.json` of every version after `a` up to `b` (the server has them); without it, only `b`'s note.
  */
 export const compareVersions = (
-  a: BundleIndex,
-  b: BundleIndex,
+  a: VersionSource,
+  b: VersionSource,
   between: readonly BundleJson[] = [],
 ): Result<Comparison, CompareProblem> => {
   if (a.bundle === undefined || b.bundle === undefined)

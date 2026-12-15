@@ -27,7 +27,7 @@ describe('the root entry in a browser', () => {
       ),
     );
     expect(
-      indexBundle(files).refs.every((use) => use.target !== undefined),
+      indexBundle(files).index.refs.every((use) => use.target !== undefined),
     ).toBe(true);
     expect(checkBundle(files)).toEqual([]);
   });

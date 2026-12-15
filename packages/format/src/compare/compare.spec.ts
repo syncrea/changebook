@@ -1,4 +1,5 @@
-import { indexBundle } from '../index/build.js';
+import { indexBundle, versionSource } from '../index/build.js';
+import type { FileParts, VersionSource } from '../index/types.js';
 import type { BundleJson } from '../schema/bundle.js';
 import { buildBundle, numberedLines } from '../testing/build-bundle.js';
 import { compareVersions } from './compare.js';
@@ -36,7 +37,7 @@ const version = (
           }
         : {},
   });
-  return indexBundle(bundle);
+  return versionSource(indexBundle(bundle));
 };
 
 const v2 = version(2, BASE.replace('line 12\n', 'line twelve\n'));
@@ -113,18 +114,20 @@ describe('compareVersions', () => {
   });
 
   it('marks files and steps added and removed', () => {
-    const v4 = indexBundle(
-      buildBundle({
-        version: 4,
-        files: {
-          'src/guard.ts': {
-            before: BASE,
-            after: BASE.replace('line 1\n', 'one\n'),
+    const v4 = versionSource(
+      indexBundle(
+        buildBundle({
+          version: 4,
+          files: {
+            'src/guard.ts': {
+              before: BASE,
+              after: BASE.replace('line 1\n', 'one\n'),
+            },
+            'src/new.ts': { after: 'x\n' },
           },
-          'src/new.ts': { after: 'x\n' },
-        },
-        walkthrough: '# T\n\n## New\n\n[n](patch:src/new.ts)\n',
-      }),
+          walkthrough: '# T\n\n## New\n\n[n](patch:src/new.ts)\n',
+        }),
+      ),
     );
     const result = compareVersions(v3, v4);
     expect(
@@ -156,5 +159,50 @@ describe('compareVersions', () => {
       ok: false,
       error: { code },
     });
+  });
+
+  it('reads the contents of only the files whose hashes differ', () => {
+    const files = (n: number, differ: readonly number[]) =>
+      Object.fromEntries(
+        Array.from({ length: 200 }, (_, i) => [
+          `src/f${i}.ts`,
+          {
+            before: numberedLines(20),
+            after: numberedLines(20).replace(
+              'line 3\n',
+              differ.includes(i) ? `line 3 of version ${n}\n` : 'three\n',
+            ),
+          },
+        ]),
+      );
+    const counted = (n: number, differ: readonly number[]) => {
+      const source = versionSource(
+        indexBundle(
+          buildBundle({
+            version: n,
+            files: files(n, differ),
+            walkthrough: '# T\n',
+          }),
+        ),
+      );
+      const asked: string[] = [];
+      const parts: FileParts = (path) => {
+        asked.push(path);
+        return source.parts(path);
+      };
+      return { source: { ...source, parts } as VersionSource, asked };
+    };
+    const a = counted(1, [7, 42, 199]);
+    const b = counted(2, [7, 42, 199]);
+    const result = compareVersions(a.source, b.source);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.files).toHaveLength(200);
+    expect(
+      result.value.files
+        .filter((f) => f.status === 'changed')
+        .map((f) => f.path),
+    ).toEqual(['src/f199.ts', 'src/f42.ts', 'src/f7.ts']);
+    expect(a.asked.length + b.asked.length).toBe(6);
   });
 });

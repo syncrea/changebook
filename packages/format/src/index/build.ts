@@ -1,4 +1,5 @@
 import { textOf, type BundleFiles } from '../files.js';
+import { sha256Hex } from '../hash.js';
 import {
   parseDeltaSpec,
   parseOpenSpecDoc,
@@ -11,21 +12,32 @@ import {
   formatItem,
   formatReference,
   type LineRange,
+  type Side,
 } from '../references/parse.js';
 import { readBundleJson } from '../schema/bundle.js';
 import { parseWalkthrough, type Walkthrough } from '../walkthrough/parse.js';
+import { partsFromFiles, patchRanges } from './file-parts.js';
 import {
   CONTEXT_FOLDER,
+  contentLines,
   contentPath,
-  resolveReference,
+  contextPath,
+  locateReference,
+  NO_PARTS,
+  readTarget,
+  targetsOf,
   type ResolveSource,
 } from './resolve.js';
 import {
   INDEX_VERSION,
-  type BundleIndex,
+  type FileSummary,
+  type IndexedBundle,
+  type Location,
   type OpenSpecChange,
+  type PatchRange,
   type RefUse,
-  type Target,
+  type VersionIndex,
+  type VersionSource,
 } from './types.js';
 
 const OPENSPEC_DOCS = ['proposal', 'design', 'tasks'] as const;
@@ -83,22 +95,6 @@ export const changedRuns = (file: PatchFile): readonly LineRange[] => {
   }
   return runs;
 };
-
-const fileTargetRefs = (
-  file: PatchFile,
-  source: ResolveSource,
-): readonly string[] => [
-  formatReference({ kind: 'patch', path: file.path }),
-  ...file.hunks.map((hunk) =>
-    formatReference({ kind: 'patch', path: file.path, hunk: hunk.n }),
-  ),
-  ...changedRuns(file).map((lines) =>
-    formatReference({ kind: 'patch', path: file.path, lines }),
-  ),
-  ...(source.contents[contentPath(file, 'new')] === undefined
-    ? []
-    : [formatReference({ kind: 'code', path: file.path })]),
-];
 
 /** A target's reference followed by the references of all its list items. */
 const withItems = (
@@ -200,7 +196,7 @@ const madeRefs = (
 };
 
 /** The family of a target for back-links: the file for diff and code targets, else the reference up to its first `#` or `/` part. */
-const scopeOf = (target: Target): string =>
+const scopeOf = (target: Location): string =>
   target.path !== undefined
     ? `file:${target.path}`
     : (target.ref.split(/[#/~]/)[0] ?? target.ref);
@@ -209,7 +205,7 @@ const overlaps = (a: LineRange, b: LineRange): boolean =>
   a.side === b.side && a.first <= b.last && b.first <= a.last;
 
 /** Whether a reference to `inner` also refers to (into) `outer`. */
-const refersInto = (outer: Target, inner: Target): boolean => {
+const refersInto = (outer: Location, inner: Location): boolean => {
   if (outer.ref === inner.ref) return true;
   if (outer.path !== undefined) {
     if (inner.path !== outer.path) return false;
@@ -227,10 +223,10 @@ const refersInto = (outer: Target, inner: Target): boolean => {
 
 const hunkRanges = (
   source: ResolveSource,
-  target: Target,
+  target: Location,
 ): readonly LineRange[] => {
   if (target.kind !== 'hunk' || target.path === undefined) return [];
-  const file = source.patch.find((f) => f.path === target.path);
+  const file = source.files.find((f) => f.path === target.path);
   const n = Number(target.ref.split('#hunk-')[1]);
   const hunk = file?.hunks[n - 1];
   if (hunk === undefined) return [];
@@ -250,12 +246,12 @@ const hunkRanges = (
 
 interface Use {
   readonly place: string;
-  readonly inner: Target;
+  readonly inner: Location;
 }
 
 const hits = (
-  target: Target,
-  inner: Target,
+  target: Location,
+  inner: Location,
   ranges: readonly LineRange[],
 ): boolean =>
   ranges.length > 0
@@ -268,14 +264,14 @@ const hits = (
 const usesByScope = (
   source: ResolveSource,
   refs: readonly RefUse[],
-  known: ReadonlyMap<string, Target>,
+  known: ReadonlyMap<string, Location>,
 ): ReadonlyMap<string, readonly Use[]> => {
   const groups = new Map<string, Use[]>();
   for (const use of refs) {
     if (use.target === undefined) continue;
     let inner = known.get(use.target);
     if (inner === undefined) {
-      const resolved = resolveReference(source, use.target);
+      const resolved = locateReference(source, use.target);
       if (!resolved.ok) continue;
       inner = resolved.value;
     }
@@ -290,7 +286,7 @@ const usesByScope = (
 
 const placesFor = (
   source: ResolveSource,
-  target: Target,
+  target: Location,
   groups: ReadonlyMap<string, readonly Use[]>,
 ): readonly string[] => {
   const ranges = hunkRanges(source, target);
@@ -302,10 +298,10 @@ const placesFor = (
 
 /** The back-links of any reference: the places that refer to its target or into it (a line range overlapping its lines, a block of a step). */
 export const backlinksOf = (
-  index: BundleIndex,
+  index: ResolveSource & Pick<VersionIndex, 'refs'>,
   ref: string,
 ): readonly string[] => {
-  const target = resolveReference(index, ref);
+  const target = locateReference(index, ref);
   return target.ok
     ? placesFor(index, target.value, usesByScope(index, index.refs, new Map()))
     : [];
@@ -318,37 +314,70 @@ const contextFiles = (files: BundleFiles): readonly string[] =>
     .map((path) => path.slice(CONTEXT_FOLDER.length))
     .sort();
 
-const collectContents = (
+/**
+ * A touched file's summary (lean-version-index D1) from its parsed diff, its section of the patch and the
+ * bundle's files. Binary files have no line counts and no hash, as their contents are never read as text.
+ */
+export const summarizeFile = (
+  file: PatchFile,
+  range: PatchRange,
   files: BundleFiles,
-  patch: readonly PatchFile[],
-  context: readonly string[],
-): Record<string, string> => {
-  const contents: Record<string, string> = {};
-  for (const path of context) {
-    const text = readText(files, `${CONTEXT_FOLDER}${path}`);
-    if (text !== undefined) contents[`${CONTEXT_FOLDER}${path}`] = text;
-  }
-  for (const file of patch) {
-    if (file.binary) continue;
-    for (const side of ['old', 'new'] as const) {
-      const path = contentPath(file, side);
-      const text = readText(files, path);
-      if (text !== undefined) contents[path] = text;
-    }
-  }
-  return contents;
+  omitted?: FileSummary['omitted'],
+): FileSummary => {
+  const content = (side: Side): Uint8Array | undefined =>
+    file.binary ? undefined : files.get(contentPath(file, side));
+  const count = (side: Side): { readonly [key in Side]?: number } => {
+    const bytes = content(side);
+    return bytes === undefined
+      ? {}
+      : { [side]: contentLines(textOf(bytes)).length };
+  };
+  const final = content(file.change === 'deleted' ? 'old' : 'new');
+  return {
+    path: file.path,
+    ...(file.oldPath === undefined ? {} : { oldPath: file.oldPath }),
+    change: file.change,
+    binary: file.binary,
+    ...(omitted === undefined ? {} : { omitted }),
+    // Without a hash, compare tells a change by the blob ids and the mode (D5).
+    ...(final !== undefined || file.index === undefined
+      ? {}
+      : { index: file.index }),
+    ...(final !== undefined || file.newMode === undefined
+      ? {}
+      : { newMode: file.newMode }),
+    added: file.additions,
+    deleted: file.deletions,
+    hunks: file.hunks.map((hunk) => ({
+      header: hunk.header,
+      oldStart: hunk.oldStart,
+      oldLines: hunk.oldLines,
+      newStart: hunk.newStart,
+      newLines: hunk.newLines,
+      rows: hunk.lines.length,
+    })),
+    runs: changedRuns(file),
+    rows: file.hunks.reduce((sum, hunk) => sum + hunk.lines.length, 0),
+    lines: { ...count('old'), ...count('new') },
+    ...(final === undefined ? {} : { hash: sha256Hex(final) }),
+    patch: range,
+  };
 };
 
 /**
- * Indexes a bundle given as a file map (a folder, an archive, or in a browser): every target, every reference
- * made and what it resolves to, and the back-links (add-bundle-format D10). It never throws on a broken bundle:
- * what cannot be read is left out, and the checks say why.
+ * Indexes a bundle given as a file map (a folder, an archive, or in a browser): the skeleton of the version
+ * (lean-version-index D1) with a summary of every touched file, the targets that are not files, every reference
+ * made and what it resolves to, and the back-links (add-bundle-format D10); and the parts of every file, read
+ * from the map, for reading the text of file targets. It never throws on a broken bundle: what cannot be read is
+ * left out, and the checks say why.
  */
-export const indexBundle = (files: BundleFiles): BundleIndex => {
+export const indexBundle = (files: BundleFiles): IndexedBundle => {
   const bundleJson = readText(files, 'bundle.json');
   const bundle =
     bundleJson === undefined ? undefined : readBundleJson(bundleJson);
-  const patch = parsePatch(readText(files, 'changes.patch') ?? '').files;
+  const patchBytes = files.get('changes.patch') ?? new Uint8Array();
+  const patch = parsePatch(textOf(patchBytes)).files;
+  const ranges = patchRanges(patchBytes, patch);
   const walkthroughText = readText(files, 'walkthrough.md');
   const walkthrough =
     walkthroughText === undefined
@@ -356,35 +385,43 @@ export const indexBundle = (files: BundleFiles): BundleIndex => {
       : parseWalkthrough(walkthroughText);
   const openspec = readOpenSpec(files);
   const context = contextFiles(files);
+  const entries = bundle?.ok === true ? bundle.value.files : [];
   const source: ResolveSource = {
     ...(bundle?.ok === true ? { bundle: bundle.value } : {}),
-    patch,
     ...(walkthrough === undefined ? {} : { walkthrough }),
     ...(openspec === undefined ? {} : { openspec }),
-    contents: collectContents(files, patch, context),
+    files: patch.map((file, i) =>
+      summarizeFile(
+        file,
+        ranges[i] as PatchRange,
+        files,
+        entries.find((entry) => entry.path === file.path)?.omitted,
+      ),
+    ),
     context,
+    contextFiles: context.map((path) => ({
+      path,
+      lines: contentLines(readText(files, contextPath(path)) ?? '').length,
+    })),
     assets: [...files.keys()]
       .filter((p) => p.startsWith('assets/'))
       .map((p) => p.slice('assets/'.length))
       .sort(),
   };
-  const targetRefs = [
+  const targets = [
     'bundle',
-    ...patch.flatMap((file) => fileTargetRefs(file, source)),
-    ...context
-      .filter((path) => !patch.some((file) => file.path === path))
-      .map((path) => formatReference({ kind: 'code', path })),
     ...openSpecTargetRefs(openspec),
     ...walkTargetRefs(walkthrough),
     ...source.assets.map((path) => formatReference({ kind: 'asset', path })),
-  ];
-  const targets = targetRefs.flatMap((ref) => {
-    const resolved = resolveReference(source, ref);
+  ].flatMap((ref) => {
+    const resolved = readTarget(source, NO_PARTS, ref);
     return resolved.ok ? [resolved.value] : [];
   });
-  const resolvedByRef = new Map<string, Target>(targets.map((t) => [t.ref, t]));
+  const resolvedByRef = new Map<string, Location>(
+    targetsOf({ ...source, targets }).map((t) => [t.ref, t]),
+  );
   const refs = madeRefs(walkthrough, openspec).map((made): RefUse => {
-    const resolved = resolveReference(source, made.ref);
+    const resolved = locateReference(source, made.ref);
     if (!resolved.ok)
       return {
         ...made,
@@ -402,5 +439,14 @@ export const indexBundle = (files: BundleFiles): BundleIndex => {
     const places = placesFor(source, target, groups);
     if (places.length > 0) backlinks[target.ref] = places;
   }
-  return { indexVersion: INDEX_VERSION, ...source, targets, refs, backlinks };
+  return {
+    index: { indexVersion: INDEX_VERSION, ...source, targets, refs, backlinks },
+    parts: partsFromFiles(files, patch),
+  };
 };
+
+/** A version's skeleton with its parts, as reading text, placing and comparing take them. */
+export const versionSource = (indexed: IndexedBundle): VersionSource => ({
+  ...indexed.index,
+  parts: indexed.parts,
+});
