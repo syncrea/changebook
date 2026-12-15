@@ -58,19 +58,19 @@ not overlap.
 
 ## 3. api: skeletons, the diff route, placement and compare by file
 
-- [ ] 3.1 `bundles/store.ts`: `versionIndex` answers the skeleton through an LRU of 32 behind the in-flight sharing;
+- [x] 3.1 `bundles/store.ts`: `versionIndex` answers the skeleton through an LRU of 32 behind the in-flight sharing;
       `fileParts(id, n)` reads a diff by byte range and contents from the folder; publishing writes the skeleton and
       drops the file map. Verify: store specs for the cache's bound, a rebuild of an index of version 3, and a parts
       read.
-- [ ] 3.2 `versions.controller.ts`: `GET versions/:n/diff/*` (path looked up in the summaries, 404 otherwise, the
+- [x] 3.2 `versions.controller.ts`: `GET versions/:n/diff/*` (path looked up in the summaries, 404 otherwise, the
       immutable cache header); `versions/:n` answers the skeleton. Verify: specs for "The diff of a file", "A file the
       version does not touch" and "A version without its file texts".
-- [ ] 3.3 `comments/placement.ts` and `comments.service.ts`: each step loads the files D4 names, then places;
+- [x] 3.3 `comments/placement.ts` and `comments.service.ts`: each step loads the files D4 names, then places;
       `reviews.service.ts` and `bundle-access.ts` take the skeleton. Verify: the placement specs pass, and a spec over
       a generated change shows that placing a line anchor through 5 versions reads that file only.
-- [ ] 3.4 `compare` passes a parts source over both folders. Verify: spec "Comparing two large versions".
-- [ ] 3.5 `GET /api/meta` names the index version the server answers. Verify: meta spec.
-- [ ] 3.6 A spec publishes a generated change of 2 000 files, makes threads in version 1, publishes 4 more versions
+- [x] 3.4 `compare` passes a parts source over both folders. Verify: spec "Comparing two large versions".
+- [x] 3.5 `GET /api/meta` names the index version the server answers. Verify: meta spec.
+- [x] 3.6 A spec publishes a generated change of 2 000 files, makes threads in version 1, publishes 4 more versions
       and lists the threads, with `--max-old-space-size=384`. Verify: it passes within the heap ("Threads on a long
       change").
 
