@@ -132,7 +132,8 @@ export const publishVersion = async (
             },
       );
     const files = read.value;
-    const index = indexBundle(files);
+    // Only the skeleton is kept (lean-version-index D1): the file map and its parts go once the version is stored.
+    const { index } = indexBundle(files);
     const findings = checkBundle(files, { limits, index });
     if (!passes(findings) || index.bundle === undefined)
       return err({

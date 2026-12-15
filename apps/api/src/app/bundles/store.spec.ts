@@ -1,11 +1,24 @@
-import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
+import {
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  rm,
+  writeFile,
+} from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 
-import { loadExample, text } from '@changebook/format/testing';
+import {
+  INDEX_VERSION,
+  indexBundle,
+  type BundleFiles,
+  type VersionIndex,
+} from '@changebook/format';
+import { buildBundle, loadExample, text } from '@changebook/format/testing';
 
 import { dataLayout, deletedName, DELETED_KEEP_MS } from './layout.js';
-import { openBundleStore } from './store.js';
+import { openBundleStore, SKELETON_CACHE } from './store.js';
 
 describe('the bundle store', () => {
   let dir = '';
@@ -34,15 +47,20 @@ describe('the bundle store', () => {
     ]);
   });
 
-  it('reads a version index once for the requests that need it at the same time', async () => {
+  /** Writes a version folder and its metadata as a publish leaves them, without the index. */
+  const writeVersion = async (
+    id: string,
+    n: number,
+    files: BundleFiles,
+  ): Promise<void> => {
     const layout = dataLayout(dir);
-    const example = loadExample('hello-bundle');
-    for (const [path, content] of example)
-      await mkdir(join(layout.version('hello', 1), path, '..'), {
-        recursive: true,
-      }).then(() => writeFile(join(layout.version('hello', 1), path), content));
+    for (const [path, content] of files) {
+      const target = join(layout.version(id, n), path);
+      await mkdir(dirname(target), { recursive: true });
+      await writeFile(target, content);
+    }
     await writeFile(
-      layout.meta('hello', 1),
+      layout.meta(id, n),
       JSON.stringify({
         publishedAt: '2026-12-14T10:00:00.000Z',
         sha256: 'f'.repeat(64),
@@ -51,6 +69,10 @@ describe('the bundle store', () => {
         warnings: [],
       }),
     );
+  };
+
+  it('reads a version index once for the requests that need it at the same time, then keeps it', async () => {
+    await writeVersion('hello', 1, loadExample('hello-bundle'));
     const store = await openBundleStore(dir);
 
     const [a, b] = await Promise.all([
@@ -59,9 +81,81 @@ describe('the bundle store', () => {
     ]);
     expect(a).toBeDefined();
     expect(b).toBe(a);
-    // Once done, the next request reads the stored index again: nothing stays in memory.
-    expect(await store.versionIndex('hello', 1)).not.toBe(a);
-    expect(await store.versionIndex('hello', 1)).toEqual(a);
+    expect(await store.versionIndex('hello', 1)).toBe(a);
+  });
+
+  it(`keeps the last ${SKELETON_CACHE} indexes used, no more`, async () => {
+    const versions = SKELETON_CACHE + 1;
+    for (let n = 1; n <= versions; n++)
+      await writeVersion(
+        'many',
+        n,
+        buildBundle({
+          id: 'many',
+          version: n,
+          files: { 'src/a.ts': { after: `export const a = ${n};\n` } },
+          walkthrough: '# Many\n',
+        }),
+      );
+    const store = await openBundleStore(dir);
+    const first = await store.versionIndex('many', 1);
+    const second = await store.versionIndex('many', 2);
+    for (let n = 3; n <= versions; n++) await store.versionIndex('many', n);
+    // Version 1 was used longest ago and left; version 2 is still kept.
+    expect(await store.versionIndex('many', 2)).toBe(second);
+    const again = await store.versionIndex('many', 1);
+    expect(again).not.toBe(first);
+    expect(again).toEqual(first);
+  });
+
+  it('rebuilds an index of version 3 as a skeleton and stores it', async () => {
+    const layout = dataLayout(dir);
+    await writeVersion('hello', 1, loadExample('hello-bundle'));
+    await writeFile(
+      layout.index('hello', 1),
+      JSON.stringify({ indexVersion: 3, patch: [], targets: [] }),
+    );
+    const store = await openBundleStore(dir);
+
+    const index = await store.versionIndex('hello', 1);
+    expect(index?.indexVersion).toBe(INDEX_VERSION);
+    expect(index?.files.length).toBeGreaterThan(0);
+    expect(index).not.toHaveProperty('patch');
+    const stored = JSON.parse(
+      await readFile(layout.index('hello', 1), 'utf8'),
+    ) as VersionIndex;
+    expect(stored).toEqual(index);
+  });
+
+  it("reads a file's diff by its byte range and its contents from the folder", async () => {
+    const files = buildBundle({
+      id: 'parts',
+      files: {
+        'src/a.ts': { before: 'a\nb\nc\n', after: 'a\nB\nc\n' },
+        'src/b.ts': { after: 'new\n' },
+        'src/c.ts': { before: 'gone\n' },
+      },
+      context: { 'src/d.ts': 'context\n' },
+      walkthrough: '# Parts\n\nSee [d](code:src/d.ts#L1).\n',
+    });
+    await writeVersion('parts', 1, files);
+    const store = await openBundleStore(dir);
+    const { parts: expected } = indexBundle(files);
+    const paths = ['src/a.ts', 'src/b.ts', 'src/c.ts', 'src/d.ts'];
+
+    const parts = await store.fileParts('parts', 1, paths);
+    for (const path of paths) {
+      expect(parts?.(path)).toEqual(expected(path));
+      expect(parts?.(path)).toBeDefined();
+    }
+    // Only the files asked for are read.
+    const one = await store.fileParts('parts', 1, ['src/a.ts']);
+    expect(one?.('src/b.ts')).toBeUndefined();
+    expect(await store.fileParts('parts', 2, ['src/a.ts'])).toBeUndefined();
+    const lazy = await store.lazyContents('parts', 1);
+    expect(lazy?.('src/a.ts')?.contents).toEqual(
+      expected('src/a.ts')?.contents,
+    );
   });
 
   it('starts with 1 000 bundles within its time budget', async () => {

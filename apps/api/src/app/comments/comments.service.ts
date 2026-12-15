@@ -2,7 +2,9 @@ import { Inject, Injectable } from '@nestjs/common';
 
 import {
   anchorPartsOf,
-  resolveReference,
+  FILE_TARGET_KINDS,
+  locateReference,
+  NO_PARTS,
   type Option,
 } from '@changebook/format';
 import type {
@@ -25,7 +27,7 @@ import {
   type NewLogEntry,
 } from '../bundles/store.js';
 import { EVENT_SINK, type EventSink } from '../../lib/event-sink.js';
-import { indexOr404, recordOr404 } from './bundle-access.js';
+import { indexOr404, partsOr404, recordOr404 } from './bundle-access.js';
 import { createPlacer } from './placement.js';
 import {
   foldFeedback,
@@ -115,14 +117,33 @@ export class CommentsService {
     return this.store.transact(bundleId, async (tx) => {
       recordOr404(this.store, bundleId);
       const index = await indexOr404(this.store, bundleId, body.version);
-      const resolved = resolveReference(index, body.target);
-      if (!resolved.ok)
-        throw refuse(422, resolved.error.code, resolved.error.reason, {
-          suggestions: resolved.error.suggestions ?? [],
-        });
-      const target = resolved.value.ref;
-      const parts = anchorPartsOf(index, target, body.quote);
-      if (!parts.ok) throw refuse(422, parts.error.code, parts.error.reason);
+      const located = locateReference(index, body.target);
+      if (!located.ok)
+        throw refuse(
+          422,
+          located.error.code === 'not-loaded'
+            ? 'unresolved-reference'
+            : located.error.code,
+          located.error.reason,
+          { suggestions: located.error.suggestions ?? [] },
+        );
+      const target = located.value.ref;
+      // The snapshot of a file target reads that one file (lean-version-index D2).
+      const path = located.value.path;
+      const files =
+        path !== undefined && FILE_TARGET_KINDS.includes(located.value.kind)
+          ? await partsOr404(this.store, bundleId, body.version, [path])
+          : NO_PARTS;
+      const parts = anchorPartsOf(
+        { ...index, parts: files },
+        target,
+        body.quote,
+      );
+      if (!parts.ok) {
+        if (parts.error.code === 'not-loaded')
+          throw new Error(`${target}: ${parts.error.reason}`);
+        throw refuse(422, parts.error.code, parts.error.reason);
+      }
       let choice: Choice | undefined;
       if (body.choice !== undefined) {
         refuseAgentChoice(caller);
@@ -303,7 +324,10 @@ export class CommentsService {
       `${bundleId}\u0000${thread.id}`,
       thread.anchor,
       version,
-      (v) => indexOr404(this.store, bundleId, v),
+      {
+        index: (v) => indexOr404(this.store, bundleId, v),
+        parts: (v, paths) => partsOr404(this.store, bundleId, v, paths),
+      },
     );
     return threadAnswer(thread, version, placed);
   }

@@ -1,4 +1,4 @@
-import type { BundleIndex } from '@changebook/format';
+import type { FileParts, VersionIndex } from '@changebook/format';
 import { commentIdSchema } from '@changebook/format/contract';
 
 import { apiError, notFound } from '../../lib/api-error.js';
@@ -17,16 +17,31 @@ export const recordOr404 = (store: BundleStore, id: string): BundleRecord => {
   return record;
 };
 
-/** A version's index, or a 404 for a version the bundle does not have. */
+/** A version's index (its skeleton), or a 404 for a version the bundle does not have. */
 export const indexOr404 = async (
   store: BundleStore,
   id: string,
   version: number,
-): Promise<BundleIndex> => {
+): Promise<VersionIndex> => {
   const index = await store.versionIndex(id, version);
   if (index === undefined)
     throw apiError(404, 'not-found', `there is no version ${version}`, {
       version,
     });
   return index;
+};
+
+/** The parts of the named files of a version (lean-version-index D4), or a 404 for a version the bundle does not have. */
+export const partsOr404 = async (
+  store: BundleStore,
+  id: string,
+  version: number,
+  paths: readonly string[],
+): Promise<FileParts> => {
+  const parts = await store.fileParts(id, version, paths);
+  if (parts === undefined)
+    throw apiError(404, 'not-found', `there is no version ${version}`, {
+      version,
+    });
+  return parts;
 };

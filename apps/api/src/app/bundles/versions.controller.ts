@@ -113,15 +113,28 @@ export class VersionsController {
         'not-older',
         `version ${from} is not older than ${to}`,
       );
-    const [a, b] = await Promise.all([
+    const [a, b, partsA, partsB] = await Promise.all([
       this.store.versionIndex(id, from),
       this.store.versionIndex(id, to),
+      this.store.lazyContents(id, from),
+      this.store.lazyContents(id, to),
     ]);
-    if (a === undefined || b === undefined) throw notFound('no such version');
+    if (
+      a === undefined ||
+      b === undefined ||
+      partsA === undefined ||
+      partsB === undefined
+    )
+      throw notFound('no such version');
     const between = [...record.versions.values()]
       .filter((v) => v.bundle.version > from && v.bundle.version < to)
       .map((v) => v.bundle);
-    const compared = compareVersions(a, b, between);
+    // Compare reads the contents of only the files whose hashes differ, one at a time (lean-version-index D5).
+    const compared = compareVersions(
+      { ...a, parts: partsA },
+      { ...b, parts: partsB },
+      between,
+    );
     if (!compared.ok)
       throw apiError(400, compared.error.code, compared.error.message);
     return compared.value;
