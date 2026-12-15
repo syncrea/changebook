@@ -96,6 +96,6 @@
     "@changebook/format": "*",
     "commander": "15.0.0",
     "mermaid": "12.2.0",
-    "zod": "4.4.3"
+    "zod": "4.6.6"
   }
 }
