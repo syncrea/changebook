@@ -76,7 +76,9 @@ test('the owner goes to the 1 500th file from the tree and comments on a line', 
   ).toBeVisible();
   await page.goto(`${server.url}/c/${ID}?tab=changes`);
   const tree = page.getByRole('list', { name: 'Changed files' });
-  await expect(tree.getByRole('button')).toHaveCount(FILES);
+  await expect(tree.getByRole('button')).toHaveCount(FILES, {
+    timeout: 60_000,
+  });
   const row = tree.getByRole('button', { name: /^module-1499\.ts/ });
   await row.click();
   await expect(row).toHaveAttribute('aria-current', 'true');
@@ -140,9 +142,10 @@ test('the thread sits on the moved line in version 2', async () => {
   });
 
   await page.goto(`${server.url}/c/${ID}?tab=changes`);
+  // The first render of 2 000 file headers takes over 10 s on a slow CI runner.
   await expect(
     page.getByRole('button', { name: /Version 2 of 2/ }),
-  ).toBeVisible();
+  ).toBeVisible({ timeout: 60_000 });
   await page
     .getByRole('list', { name: 'Changed files' })
     .getByRole('button', { name: /^module-1499\.ts/ })
