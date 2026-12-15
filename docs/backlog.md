@@ -27,3 +27,13 @@ orchestrator relays the review, and one finishing subagent publishes the build (
 
 - `changebook address` prints "1 answers waiting" (plural with one).
 - The walkthrough skeleton of `init --plan` still says "one ## step per stage"; a plan has one step per decision.
+
+### The store in SQLite, with file contents shared across versions
+
+Every version keeps its own complete folder, so a change with dozens of versions stores the same unchanged files
+dozens of times. A table of file contents keyed by their hash, shared by every version of a change, removes that.
+Node's built-in `node:sqlite` (no dependency, still marked experimental in Node 24) would be its home, and would also
+answer questions across versions and changes (every thread on a file, sizes per version) without walking folders. It
+moves the whole store (version folders, the log and its fold, atomic writes, the deleted folder) and needs a migration
+and binary backups. `lean-version-index` keeps the reads of a version's index and of one file's parts in
+`apps/api/src/app/bundles/store.ts`, so the move stays inside the API's store. Discussed in that change's plan review.
