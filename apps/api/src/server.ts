@@ -2,6 +2,7 @@ import 'reflect-metadata';
 
 import type { AddressInfo } from 'node:net';
 
+import { AuthService, type IssuedLoginCode } from './app/auth/auth.service.js';
 import { createApp, type AppLogs } from './app/create-app.js';
 import type { ServerConfig } from './lib/env.js';
 
@@ -13,6 +14,11 @@ export interface RunningServer {
   readonly url: string;
   /** Stops listening and lets requests in flight finish. */
   readonly close: () => Promise<void>;
+  /**
+   * A one-time login code that lives `ttlMs` (`changebook serve`'s login link), from the auth service in this
+   * process: hashed, for one use and dropped when it ends like the codes of `POST /api/login-codes`.
+   */
+  readonly loginCode: (ttlMs: number) => IssuedLoginCode;
 }
 
 /** Options of {@link startServer}. */
@@ -51,5 +57,10 @@ export const startServer = async (
     throw error;
   }
   const address = app.getHttpServer().address() as AddressInfo;
-  return { url: urlOfAddress(address), close: () => app.close() };
+  const auth = app.get(AuthService);
+  return {
+    url: urlOfAddress(address),
+    close: () => app.close(),
+    loginCode: (ttlMs) => auth.issueLoginCode(ttlMs),
+  };
 };

@@ -8,6 +8,7 @@ import {
   tokenListSchema,
 } from '@changebook/format/contract';
 
+import { AuthService } from './auth.service.js';
 import {
   exampleVersion,
   TEST_AGENT,
@@ -296,6 +297,24 @@ describe('one-time login codes', () => {
     clock.now += 61_000;
     expect((await exchange(app, code)).status).toBe(401);
     expect((await exchange(app, 'cbl_made-up')).status).toBe(401);
+  });
+
+  it('lets a code of 10 minutes (the start-up link of changebook serve) log in once within them, not after', async () => {
+    const clock = { now: Date.parse('2026-12-14T10:00:00Z') };
+    const app = await backend.start({ auth: { now: () => clock.now } });
+    const auth = app.app.get(AuthService);
+    const kept = auth.issueLoginCode(10 * 60_000);
+    expect(Date.parse(kept.expiresAt) - clock.now).toBe(10 * 60_000);
+    const late = auth.issueLoginCode(10 * 60_000);
+    clock.now += 9 * 60_000;
+    expect((await exchange(app, kept.code)).status).toBe(204);
+    expect((await exchange(app, kept.code)).status).toBe(401);
+    clock.now += 60_000;
+    expect((await exchange(app, late.code)).status).toBe(401);
+    // The codes of `POST /api/login-codes` keep their minute.
+    const code = await askCode(app);
+    clock.now += 61_000;
+    expect((await exchange(app, code)).status).toBe(401);
   });
 
   it('gives a code only to a token: a session cookie or nothing gets 401', async () => {

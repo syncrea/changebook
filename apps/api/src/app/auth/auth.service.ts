@@ -118,14 +118,16 @@ export class AuthService {
   }
 
   /**
-   * A one-time code that logs a browser in (`changebook open`): 32 random bytes, valid for a minute and for one
-   * use, kept only as its hash and only in memory.
+   * A one-time code that logs a browser in (`changebook open`): 32 random bytes, valid for a minute (or `ttlMs`:
+   * the start-up link of `changebook serve`) and for one use, kept only as its hash and only in memory.
    */
-  issueLoginCode(): IssuedLoginCode {
+  issueLoginCode(ttlMs: number = LOGIN_CODE_TTL_MS): IssuedLoginCode {
+    if (!Number.isSafeInteger(ttlMs) || ttlMs <= 0)
+      throw new Error(`a login code must live a positive time, not ${ttlMs}`);
     const now = this.#now();
     this.#dropExpiredCodes(now);
     const code = newLoginCode();
-    const expiresAt = now + LOGIN_CODE_TTL_MS;
+    const expiresAt = now + ttlMs;
     this.#codes.set(hashSecret(code), expiresAt);
     return { code, expiresAt: new Date(expiresAt).toISOString() };
   }
