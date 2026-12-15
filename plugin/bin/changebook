@@ -35012,7 +35012,7 @@ var pack = async (ctx, folder, options) => {
 // packages/cli/package.json
 var package_default = {
   name: "@syncrea/changebook",
-  version: "0.3.0",
+  version: "0.4.0",
   description: "Review your coding agents' changes as a changebook: a walkthrough with diagrams, the patch and the spec, with comments the agents answer. The CLI, the local server and the web.",
   keywords: [
     "code-review",
