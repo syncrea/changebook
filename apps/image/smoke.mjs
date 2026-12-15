@@ -3,12 +3,20 @@
 // logs in, creates a token, publishes the example's versions 1 and 2 with fetch, reads them back and compares them,
 // checks the page's headers, publishes once more with the built CLI (plugin/bin/changebook), restarts the container
 // to see the data and the token survive, and removes everything it started. It also checks that the licence and the
-// notices are in /app. Needs Docker; `npm test` does not run it.
+// notices are in /app. The container runs with the stack's limit of 512 MB of memory; into it the built CLI publishes
+// a change of 2 000 files (scripts/make-large-bundle.mjs) in two versions with a thread on the first, and the check
+// reads a version, its threads and the comparison (lean-version-index 6.2). Needs Docker; `npm test` does not run it.
 import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createToken, publishExamples } from './publish-examples.mjs';
+import {
+  commitLargeV2,
+  LARGE_ID,
+  makeLargeChange,
+  MOVED,
+} from '../../scripts/make-large-bundle.mjs';
 
 const ROOT = join(import.meta.dirname, '..', '..');
 const IMAGE = process.env.CHANGEBOOK_IMAGE ?? 'changebook:dev';
@@ -16,6 +24,8 @@ const PASSPHRASE = 'smoke-check-passphrase';
 const EXAMPLES = join(ROOT, 'examples');
 const CLI = join(ROOT, 'plugin', 'bin', 'changebook');
 const HEALTH_TIMEOUT_MS = 60_000;
+/** The stack's memory limit (the image sets the heap to fit it). */
+const MEMORY = '512m';
 
 const docker = (...args) =>
   execFileSync('docker', args, { encoding: 'utf8' }).trim();
@@ -295,6 +305,106 @@ const publishWithCli = (base, token, id) => {
   }
 };
 
+/** The container's memory use as Docker reports it, e.g. `98.5MiB / 512MiB`. */
+const memoryUse = (container) =>
+  docker('stats', '--no-stream', '--format', '{{.MemUsage}}', container);
+
+/**
+ * Publishes a change of 2 000 files with the built CLI in two versions, a thread on the first that the second moves,
+ * and reads version 2, the threads and the comparison; the container must neither run out of memory nor restart.
+ */
+const checkLargeChange = async (base, token, container) => {
+  const work = mkdtempSync(join(tmpdir(), 'changebook-smoke-large-'));
+  try {
+    const dir = join(work, 'large');
+    const env = {
+      ...process.env,
+      CHANGEBOOK_URL: base,
+      CHANGEBOOK_TOKEN: token,
+      CHANGEBOOK_AUTHOR: 'smoke',
+      XDG_CONFIG_HOME: join(work, 'config'),
+    };
+    delete env.CHANGEBOOK_PASSPHRASE;
+    // Quiet unless it fails: `check` warns that the walkthrough names 2 of the 2 000 files.
+    const cli = (args) =>
+      execFileSync(process.execPath, [CLI, ...args], {
+        cwd: dir,
+        env,
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'pipe'],
+      });
+    const headers = {
+      authorization: `Bearer ${token}`,
+      'content-type': 'application/json',
+    };
+    const get = async (path, what) =>
+      (await expectStatus(new URL(path, base), { headers }, 200, what)).json();
+
+    makeLargeChange(dir, { env });
+    process.stdout.write(cli(['publish']));
+    step(`version 1 published; memory ${memoryUse(container)}`);
+    const target = `patch:${MOVED}#L10`;
+    await expectStatus(
+      new URL(`/api/bundles/${LARGE_ID}/comments`, base),
+      {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ version: 1, target, body: 'On line 10.' }),
+      },
+      201,
+      'a thread on version 1',
+    );
+    commitLargeV2(dir, { env });
+    process.stdout.write(cli(['publish', '--note', 'Moves a module down.']));
+    step(`version 2 published; memory ${memoryUse(container)}`);
+
+    const version = await get(
+      `/api/bundles/${LARGE_ID}/versions/2`,
+      'version 2 of the large change',
+    );
+    check(
+      version.bundle?.version === 2,
+      'version 2 of the large change is not version 2',
+    );
+    const { threads } = await get(
+      `/api/bundles/${LARGE_ID}/comments?state=all`,
+      'the threads of the large change',
+    );
+    const placement = threads[0]?.placement;
+    check(
+      threads.length === 1 &&
+        placement?.version === 2 &&
+        placement.result === 'moved' &&
+        placement.target === `patch:${MOVED}#L12`,
+      `the thread is not placed on line 12 of version 2: ${JSON.stringify(placement)}`,
+    );
+    const comparison = await get(
+      `/api/bundles/${LARGE_ID}/compare?from=1&to=2`,
+      'the comparison of the large change',
+    );
+    check(
+      JSON.stringify(comparison).includes(MOVED),
+      'the comparison does not name the module version 2 changed',
+    );
+    const state = JSON.parse(
+      docker('inspect', '--format', '{{json .State}}', container),
+    );
+    check(
+      state.Running && !state.OOMKilled && state.Restarting === false,
+      `the container did not hold up: ${JSON.stringify(state)}`,
+    );
+    check(
+      docker('inspect', '--format', '{{.RestartCount}}', container) === '0',
+      'the container restarted',
+    );
+    step(
+      `read back version 2, the thread, the comparison; memory ${memoryUse(container)}`,
+    );
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
+};
+
 const main = async () => {
   step(`image ${IMAGE}`);
   step('no passphrase: the container exits naming the variable');
@@ -307,6 +417,8 @@ const main = async () => {
       '-d',
       '--name',
       container,
+      '--memory',
+      MEMORY,
       '-e',
       `CHANGEBOOK_PASSPHRASE=${PASSPHRASE}`,
       '-p',
@@ -347,6 +459,8 @@ const main = async () => {
     await checkReads(base, token, id, comment);
     step('publish version 3 with the built CLI');
     publishWithCli(base, token, id);
+    step(`a change of 2 000 files within ${MEMORY}`);
+    await checkLargeChange(base, token, container);
 
     step('restart: data and token survive');
     docker('restart', container);
