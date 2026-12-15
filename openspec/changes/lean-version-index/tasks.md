@@ -23,10 +23,10 @@ not overlap.
 
 ## 1. Spike: content-visibility and the comment layer (D8)
 
-- [ ] 1.1 In a throwaway worktree, make a change of about 500 touched files with the CLI (`init`, `add-patch` on a
+- [x] 1.1 In a throwaway worktree, make a change of about 500 touched files with the CLI (`init`, `add-patch` on a
       generated repository) and serve it with `npx nx serve api` and `npx nx serve web`. Verify: the Changes tab opens
       it.
-- [ ] 1.2 Add `content-visibility: auto; contain-intrinsic-size: auto 600px` to the file bodies. Check the pins of
+- [x] 1.2 Add `content-visibility: auto; contain-intrinsic-size: auto 600px` to the file bodies. Check the pins of
       threads on files far below the viewport, revealing such a thread, a text selection across a body's edge, and
       the browser's find. Measure each view's row height (unified, split, whole file). Verify: D8 in `design.md`
       states what works, what moves (where the property goes, when marks are measured), and the row heights, replacing
