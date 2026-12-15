@@ -7757,8 +7757,8 @@ function emoji() {
 }
 var ipv4 = /^(?:(?:25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9][0-9]|[0-9])\.){3}(?:25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9][0-9]|[0-9])$/;
 var ipv6 = /^(([0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4}|([0-9a-fA-F]{1,4}:){1,7}:|([0-9a-fA-F]{1,4}:){1,6}:[0-9a-fA-F]{1,4}|([0-9a-fA-F]{1,4}:){1,5}(:[0-9a-fA-F]{1,4}){1,2}|([0-9a-fA-F]{1,4}:){1,4}(:[0-9a-fA-F]{1,4}){1,3}|([0-9a-fA-F]{1,4}:){1,3}(:[0-9a-fA-F]{1,4}){1,4}|([0-9a-fA-F]{1,4}:){1,2}(:[0-9a-fA-F]{1,4}){1,5}|[0-9a-fA-F]{1,4}:((:[0-9a-fA-F]{1,4}){1,6})|:((:[0-9a-fA-F]{1,4}){1,7}|:))$/;
-var mac = (delimiter2) => {
-  const escapedDelim = escapeRegex(delimiter2 ?? ":");
+var mac = (delimiter3) => {
+  const escapedDelim = escapeRegex(delimiter3 ?? ":");
   return new RegExp(`^(?:[0-9A-F]{2}${escapedDelim}){5}[0-9A-F]{2}$|^(?:[0-9a-f]{2}${escapedDelim}){5}[0-9a-f]{2}$`);
 };
 var cidrv4 = /^((25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9][0-9]|[0-9])\.){3}(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9][0-9]|[0-9])\/([0-9]|[1-2][0-9]|3[0-2])$/;
@@ -29135,7 +29135,7 @@ var refusal = async (response) => {
     response.statusText || "refused"
   );
 };
-var exchange = async (ctx, server, passphrase, name) => {
+var createToken = async (server, passphrase, name) => {
   const response = await send(server, "POST", apiPaths.tokens, {
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ passphrase, name })
@@ -29151,11 +29151,15 @@ var exchange = async (ctx, server, passphrase, name) => {
   const created = createdTokenSchema.safeParse(await response.json());
   if (!created.success)
     return fail(EXIT.refused, `${server} answered an unexpected token`);
+  return created.data;
+};
+var exchange = async (ctx, server, passphrase, name) => {
+  const created = await createToken(server, passphrase, name);
   const credential = {
     server,
-    token: created.data.token,
-    name: created.data.name,
-    id: created.data.id
+    token: created.token,
+    name: created.name,
+    id: created.id
   };
   await storeCredential(ctx, credential);
   return credential;
@@ -29213,7 +29217,7 @@ var authorized = async (session, method, path2, init2) => {
   }
   return fail(
     EXIT.server,
-    source === "env" ? `${server} refused CHANGEBOOK_TOKEN` : `${server} refused the stored token: set CHANGEBOOK_PASSPHRASE or run \`changebook login\``
+    source === "env" ? `${server} refused CHANGEBOOK_TOKEN (revoked, or the server's passphrase changed): ask the owner for a new one` : `${server} refused the stored token: set CHANGEBOOK_PASSPHRASE or run \`changebook login\``
   );
 };
 var readMeta = async (session) => {
@@ -30274,15 +30278,40 @@ var selfUpdate = async (ctx) => {
 
 // packages/cli/src/lib/browser.ts
 import { spawn } from "node:child_process";
+import { accessSync, constants as constants2, readFileSync } from "node:fs";
+import { delimiter as delimiter2, join as join11 } from "node:path";
 var OPENER_WAIT_MS = 5e3;
-var openerOf = (platform, url2) => {
+var openerOf = (platform, url2, wsl) => {
   if (platform === "darwin") return ["open", [url2]];
   if (platform === "win32")
     return ["rundll32", ["url.dll,FileProtocolHandler", url2]];
+  if (wsl !== void 0)
+    return wsl.wslview ? ["wslview", [url2]] : ["rundll32.exe", ["url.dll,FileProtocolHandler", url2]];
   return ["xdg-open", [url2]];
 };
+var isWsl = (env, procVersion2) => (env["WSL_DISTRO_NAME"] ?? "") !== "" || /microsoft/i.test(procVersion2 ?? "");
+var onPath = (program2, env) => (env["PATH"] ?? "").split(delimiter2).filter((dir) => dir !== "").some((dir) => {
+  try {
+    accessSync(join11(dir, program2), constants2.X_OK);
+    return true;
+  } catch {
+    return false;
+  }
+});
+var procVersion = () => {
+  try {
+    return readFileSync("/proc/version", "utf8");
+  } catch {
+    return void 0;
+  }
+};
+var wslHere = (platform, env) => platform === "linux" && isWsl(env, procVersion()) ? { wslview: onPath("wslview", env) } : void 0;
 var openWithSystem = (url2, platform = process.platform) => new Promise((resolve6) => {
-  const [program2, args] = openerOf(platform, url2);
+  const [program2, args] = openerOf(
+    platform,
+    url2,
+    wslHere(platform, process.env)
+  );
   const child = spawn(program2, [...args], {
     stdio: "ignore",
     detached: true
@@ -30335,6 +30364,7 @@ import { existsSync } from "node:fs";
 import { createServer } from "node:net";
 import { resolve as resolve4 } from "node:path";
 import { fileURLToPath as fileURLToPath3, pathToFileURL as pathToFileURL2 } from "node:url";
+var SERVE_LOGIN_TTL_MS = 10 * 6e4;
 var isServerModule = (value) => typeof value === "object" && value !== null && "readConfig" in value && typeof value.readConfig === "function" && "startServer" in value && typeof value.startServer === "function";
 var besideCli = (path2) => fileURLToPath3(new URL(path2, import.meta.url));
 var loadServer = async (ctx) => {
@@ -30350,20 +30380,71 @@ var loadServer = async (ctx) => {
   );
   return isServerModule(loaded2) ? loaded2 : fail(EXIT.refused, `${file2} is not changebook's server`);
 };
-var stopped = (signal) => new Promise((done) => {
-  if (signal !== void 0) {
-    if (signal.aborted) done();
-    else signal.addEventListener("abort", () => done(), { once: true });
-    return;
-  }
-  const stop = () => {
-    process.off("SIGINT", stop);
-    process.off("SIGTERM", stop);
-    done();
+var stopped = (signal) => {
+  let dispose = () => void 0;
+  const done = new Promise((resolve6) => {
+    if (signal !== void 0) {
+      if (signal.aborted) return resolve6();
+      const abort = () => resolve6();
+      signal.addEventListener("abort", abort, { once: true });
+      dispose = () => signal.removeEventListener("abort", abort);
+      return;
+    }
+    const stop = () => {
+      dispose();
+      resolve6();
+    };
+    dispose = () => {
+      process.off("SIGINT", stop);
+      process.off("SIGTERM", stop);
+    };
+    process.once("SIGINT", stop);
+    process.once("SIGTERM", stop);
+  });
+  return { done, dispose: () => dispose() };
+};
+var CTRL_C2 = "";
+var shortcuts = (ctx, running, quit) => {
+  const input2 = ctx.stdin;
+  const links = ctx.stdoutIsTTY === true;
+  const link = () => loginLink(running.url, running.loginCode(SERVE_LOGIN_TTL_MS).code, "/");
+  const open3 = async () => {
+    const url2 = link();
+    if (await (ctx.openBrowser ?? openWithSystem)(url2)) {
+      ctx.out(`opened ${running.url} in the browser`);
+      return;
+    }
+    if (!links) {
+      ctx.err("no browser could be opened");
+      return;
+    }
+    ctx.err("no browser could be opened; use this link instead:");
+    ctx.out(linkLine(url2));
   };
-  process.once("SIGINT", stop);
-  process.once("SIGTERM", stop);
-});
+  const onData = (chunk) => {
+    for (const key of chunk.toString()) {
+      if (key === "q" || key === CTRL_C2) return quit();
+      if (key === "l" && links) ctx.out(linkLine(link()));
+      if (key === "o")
+        void open3().catch(
+          (error63) => ctx.err(`cannot open the browser: ${messageOf(error63)}`)
+        );
+    }
+  };
+  input2.setRawMode?.(true);
+  input2.resume();
+  input2.on("data", onData);
+  return {
+    keys: `keys: ${links ? "l a new login link, " : ""}o open the browser logged in, q stop`,
+    dispose: () => {
+      input2.removeListener("data", onData);
+      input2.setRawMode?.(false);
+      input2.pause();
+    }
+  };
+};
+var linkLine = (url2) => `log in (once, within 10 minutes): ${url2}`;
+var agentsLine = (host) => isLoopback(host) ? "agents on this machine need nothing; for agents elsewhere (a container, another machine), serve with --host and give each a token: changebook token --name <agent>" : "agents on this machine need nothing; agents elsewhere (a container, another machine) need a token: changebook token --name <agent>";
 var portFree = (host, port) => new Promise((done) => {
   const probe = createServer();
   probe.once(
@@ -30424,8 +30505,25 @@ var serve = async (ctx, options) => {
   }
   await writeServerFile(dataDir, running.url);
   ctx.out(`changebook serves ${running.url} (data in ${dataDir})`);
-  ctx.out("open it with: changebook open (stop with Ctrl+C)");
-  await stopped(ctx.stop);
+  if (ctx.stdoutIsTTY === true)
+    ctx.out(
+      linkLine(
+        loginLink(running.url, running.loginCode(SERVE_LOGIN_TTL_MS).code, "/")
+      )
+    );
+  else ctx.out("open it with: changebook open");
+  ctx.out(agentsLine(host));
+  const signals = stopped(ctx.stop);
+  let quit = () => void 0;
+  const pressed = new Promise((resolve6) => quit = resolve6);
+  const keys = ctx.stdin.isTTY === true ? shortcuts(ctx, running, quit) : void 0;
+  ctx.out(keys?.keys ?? "stop with Ctrl+C");
+  try {
+    await Promise.race([signals.done, pressed]);
+  } finally {
+    keys?.dispose();
+    signals.dispose();
+  }
   await running.close();
   ctx.err("changebook stopped");
 };
@@ -30442,6 +30540,118 @@ var setStatus = async (ctx, id, status, server) => {
     schema: bundleDetailSchema
   });
   ctx.out(`${id}: ${answer.data?.status ?? status}`);
+};
+
+// packages/cli/src/commands/token.ts
+var passphraseFor = async (ctx, target) => {
+  const fromEnv = ctx.env["CHANGEBOOK_PASSPHRASE"];
+  if (fromEnv !== void 0 && fromEnv !== "") return fromEnv;
+  const local = target.localData === void 0 ? void 0 : await readLocalPassphrase(target.localData);
+  if (local !== void 0) return local;
+  const answer = await promptHidden(
+    `Passphrase for ${target.server}: `,
+    ctx.stdin,
+    ctx.stderr
+  );
+  if (!answer.ok || answer.value === "")
+    return fail(
+      EXIT.usage,
+      `no passphrase (${answer.ok ? "empty" : answer.error})`
+    );
+  return answer.value;
+};
+var loopbackUrl = (server) => isLoopback(new URL(server).hostname);
+var makeToken = async (ctx, options) => {
+  const name = options.name?.trim() ?? "";
+  if (name === "")
+    return fail(
+      EXIT.usage,
+      "name the agent the token is for: changebook token --name <agent>"
+    );
+  if (name.length > 120)
+    return fail(EXIT.usage, "a token\u2019s name has at most 120 characters");
+  const target = await resolveTarget(ctx, options.server);
+  await (await createClient(ctx, options.server)).meta();
+  const created = await createToken(
+    target.server,
+    await passphraseFor(ctx, target),
+    name
+  );
+  if (options.json === true) {
+    ctx.out(
+      JSON.stringify(
+        {
+          server: target.server,
+          id: created.id,
+          name: created.name,
+          token: created.token,
+          createdAt: created.createdAt
+        },
+        null,
+        2
+      )
+    );
+    return;
+  }
+  ctx.err(
+    `token ${created.name} (${created.id}) made; give the agent these two variables (the token is shown this once):`
+  );
+  ctx.out(`CHANGEBOOK_URL=${target.server}`);
+  ctx.out(`CHANGEBOOK_TOKEN=${created.token}`);
+  if (loopbackUrl(target.server))
+    ctx.err(
+      `${target.server} is reached from this machine only: for a container or another machine, use an address that reaches it (changebook serve --host)`
+    );
+};
+var tokensOf = async (client) => {
+  const answer = await client.call("GET", apiPaths.tokens, {
+    schema: tokenListSchema
+  });
+  return answer.data?.tokens ?? [];
+};
+var listTokens = async (ctx, options) => {
+  const tokens = await tokensOf(await createClient(ctx, options.server));
+  if (options.json === true) {
+    ctx.out(JSON.stringify({ tokens }, null, 2));
+    return;
+  }
+  if (tokens.length === 0) {
+    ctx.out("no tokens");
+    return;
+  }
+  for (const token of tokens)
+    ctx.out(
+      `${token.name}  ${token.id}  made ${token.createdAt}  last used ${token.lastUsedAt ?? "-"}`
+    );
+};
+var revokeToken = async (ctx, which, options) => {
+  const client = await createClient(ctx, options.server);
+  const tokens = await tokensOf(client);
+  const byId = tokens.find((t) => t.id === which);
+  const byName = tokens.filter((t) => t.name === which);
+  if (byId === void 0 && byName.length > 1)
+    return fail(
+      EXIT.usage,
+      `${byName.length} tokens are named ${which}: revoke one by its id (${byName.map((t) => t.id).join(", ")})`
+    );
+  const token = byId ?? byName[0];
+  if (token === void 0)
+    return fail(
+      EXIT.refused,
+      `${client.server} has no token ${which} (changebook token list names them)`
+    );
+  const answer = await client.call("DELETE", apiPaths.token(token.id), {
+    allow: [404]
+  });
+  if (options.json === true) {
+    ctx.out(
+      JSON.stringify({ revoked: { id: token.id, name: token.name } }, null, 2)
+    );
+    return;
+  }
+  ctx.out(
+    `revoked token ${token.name} (${token.id}) on ${client.server}${answer.status === 404 ? " (it was gone already)" : ""}`
+  );
 };
 
 // packages/cli/src/commands/threads.ts
@@ -30637,6 +30847,25 @@ var serverCommands = (program2, ctx) => {
     )
   );
 };
+var tokenCommands = (program2, ctx) => {
+  const server = (command) => command.option(
+    "--server <url>",
+    "the server (default: CHANGEBOOK_URL, else the local one)"
+  );
+  const token = server(
+    program2.command("token").enablePositionalOptions().description(
+      "make a token for an agent elsewhere and print CHANGEBOOK_URL and CHANGEBOOK_TOKEN for it"
+    ).option("--name <agent>", "the agent the token is for (required)").option("--json", "as JSON")
+  ).action(
+    (flags) => makeToken(ctx, flags)
+  );
+  server(token.command("list")).description("list the tokens: names, ids and times (never their values)").option("--json", "as JSON").action(
+    (flags) => listTokens(ctx, flags)
+  );
+  server(token.command("revoke <name-or-id>")).description("revoke a token, by its id or by a name only one token has").option("--json", "as JSON").action(
+    (which, flags) => revokeToken(ctx, which, flags)
+  );
+};
 var machineCommands = (program2, ctx) => {
   program2.command("open [bundle]").description(
     "open the web logged in, on a change or the list (a one-time login link)"
@@ -30656,6 +30885,7 @@ var machineCommands = (program2, ctx) => {
   );
   program2.command("login").description("ask the passphrase (hidden) and store a token for the server").option("--server <url>", "the server (default: CHANGEBOOK_URL)").option("--name <name>", "the token\u2019s name (default: <user>@<host>)").action((flags) => login(ctx, flags));
   program2.command("logout").description("revoke the token in use (CHANGEBOOK_TOKEN or the stored one)").option("--server <url>", "the server (default: CHANGEBOOK_URL)").action((flags) => logout(ctx, flags));
+  tokenCommands(program2, ctx);
   program2.command("self-update").description("update the CLI the way it was installed (plugin, npm)").action(() => selfUpdate(ctx));
 };
 var createProgram = (ctx, done) => {
@@ -30712,6 +30942,7 @@ var code = await runCli(process.argv.slice(2), {
   err: (text) => process.stderr.write(`${text}
 `),
   stdin: process.stdin,
-  stderr: process.stderr
+  stderr: process.stderr,
+  stdoutIsTTY: process.stdout.isTTY === true
 });
 process.exitCode = code;
