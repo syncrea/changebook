@@ -102,7 +102,7 @@ not overlap.
       expanded context after scrolling away.
 - [x] 5.5 Going to a file or line (tree, line reference, back-link, thread reveal) loads, renders, then scrolls (D7).
       Verify: specs for "From the tree to a distant file" and "Revealing a thread on a line".
-- [ ] 5.6 Verify the look against `docs/design/DESIGN.md` (collapsed header with counts, the loading placeholder) on a
+- [x] 5.6 Verify the look against `docs/design/DESIGN.md` (collapsed header with counts, the loading placeholder) on a
       phone and a wide screen with the generated change. Verify: screenshots in the change's changebook.
 
 ## 6. Integration checks
