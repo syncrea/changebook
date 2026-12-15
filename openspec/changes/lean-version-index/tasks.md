@@ -107,14 +107,14 @@ not overlap.
 
 ## 6. Integration checks
 
-- [ ] 6.1 `scripts/make-large-bundle.mjs` makes a change of about 2 000 files in a throwaway repository. The e2e
+- [x] 6.1 `scripts/make-large-bundle.mjs` makes a change of about 2 000 files in a throwaway repository. The e2e
       check publishes it, opens the Changes tab, opens the 1 500th file from the tree, comments on a line, publishes
       a second version and sees the thread placed. Verify: `npm run e2e` green.
-- [ ] 6.2 The image's smoke check publishes the large change into the 512 MB container (384 MB heap) and reads a
+- [x] 6.2 The image's smoke check publishes the large change into the 512 MB container (384 MB heap) and reads a
       version, its threads and a comparison. Verify: `npx nx docker-build image` and its smoke check green.
-- [ ] 6.3 `docs/backlog.md`: the entry "A leaner version index" leaves (the entry "The store in SQLite, with file
+- [x] 6.3 `docs/backlog.md`: the entry "A leaner version index" leaves (the entry "The store in SQLite, with file
       contents shared across versions" stays). Verify: the file reads so.
-- [ ] 6.4 `npm run build`, `npm test`, `npm run typecheck`, `npm run lint`,
+- [x] 6.4 `npm run build`, `npm test`, `npm run typecheck`, `npm run lint`,
       `npx -y @fission-ai/openspec validate --all`. Verify: all green.
 
 ## Workflow follow-up
