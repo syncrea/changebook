@@ -112,8 +112,8 @@ not overlap.
       a second version and sees the thread placed. Verify: `npm run e2e` green.
 - [ ] 6.2 The image's smoke check publishes the large change into the 512 MB container (384 MB heap) and reads a
       version, its threads and a comparison. Verify: `npx nx docker-build image` and its smoke check green.
-- [ ] 6.3 `docs/backlog.md`: the entry "A leaner version index" leaves; a new entry for deduplicating file contents
-      across versions on disk. Verify: the file reads so.
+- [ ] 6.3 `docs/backlog.md`: the entry "A leaner version index" leaves (the entry "The store in SQLite, with file
+      contents shared across versions" stays). Verify: the file reads so.
 - [ ] 6.4 `npm run build`, `npm test`, `npm run typecheck`, `npm run lint`,
       `npx -y @fission-ai/openspec validate --all`. Verify: all green.
 
