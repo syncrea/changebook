@@ -23,7 +23,7 @@ export default specs(import.meta.dirname, 'api', {
         name: 'api-heap',
         include: [HEAP_SPECS],
         // The heap of the container image (apps/image/Dockerfile: NODE_OPTIONS).
-        execArgv: ['--max-old-space-size=384'],
+        execArgv: ['--max-old-space-size=336', '--max-semi-space-size=16'],
         testTimeout: 300_000,
       },
     },

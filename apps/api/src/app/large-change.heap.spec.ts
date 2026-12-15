@@ -38,8 +38,8 @@ const version = (n: number) =>
 describe('a large change within the heap', () => {
   it('publishes 5 versions of 2 000 files and places the threads of version 1 into the last', async () => {
     const limit = getHeapStatistics().heap_size_limit;
-    // The worker runs with --max-old-space-size=384: the whole limit (old and young space) stays near it.
-    expect(limit).toBeLessThan(450 * MIB);
+    // The worker runs with the image's flags: the whole limit (old and young space) is 384 MB.
+    expect(limit).toBeLessThanOrEqual(384 * MIB);
     let peak = 0;
     const sample = (): void => {
       peak = Math.max(peak, process.memoryUsage().heapUsed);

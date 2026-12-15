@@ -47,8 +47,10 @@ ENV NODE_ENV=production \
     CHANGEBOOK_TRUST_PROXY=1
 
 # Node gives itself half the container's memory (256 MB of the stack's 512 MB); a large version's index needs more
-# while it is parsed. 384 MB leaves the rest of the 512 MB to buffers and native memory.
-ENV NODE_OPTIONS=--max-old-space-size=384
+# while it is parsed. A heap of 384 MB in all leaves the rest of the 512 MB to buffers and native memory. Node 24 adds
+# three semi-spaces of young space to the old space's limit (64 MB each by default, 192 MB): 336 MB of old space and
+# 16 MB semi-spaces make the 384 MB.
+ENV NODE_OPTIONS="--max-old-space-size=336 --max-semi-space-size=16"
 
 WORKDIR /app
 COPY --from=deps --chown=root:root /app/api/node_modules /app/api/node_modules
