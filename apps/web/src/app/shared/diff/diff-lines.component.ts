@@ -15,7 +15,12 @@ import type { Side } from '@changebook/format';
 import { PIN_TONES } from '../comments/pin-tone';
 import { IconComponent } from '../icon.component';
 import { CodeLineDirective } from './code-line.directive';
-import { chunksOf, type DiffItem, type LineCell } from './diff-view-model';
+import {
+  chunkHeight,
+  chunksOf,
+  type DiffItem,
+  type LineCell,
+} from './diff-view-model';
 import { THREAD_DOCK } from './thread-dock';
 
 /** A click on a line number: the line, and the event (Shift extends a range, Ctrl/Cmd opens the tab). */
@@ -66,7 +71,7 @@ const NUMBER =
     @for (chunk of shownChunks(); track $index) {
       <div
         class="[content-visibility:auto]"
-        [style.contain-intrinsic-size]="'auto ' + chunk.length * 20 + 'px'"
+        [style.contain-intrinsic-size]="'auto ' + chunkHeight(chunk) + 'px'"
       >
         @for (item of chunk; track item.key) {
           @switch (item.type) {
@@ -295,6 +300,7 @@ export class DiffLinesComponent {
   readonly dockToggle = output<string>();
 
   readonly dockComponent = inject(THREAD_DOCK);
+  protected readonly chunkHeight = chunkHeight;
   /** A docked line's pin, in comment mode's tones (dashed for drafts, a check for resolved threads). */
   pinClassOf(cell: LineCell): string {
     return `absolute top-0 right-2 grid size-5 place-items-center rounded-pin p-0 indent-0 font-sans text-key font-semibold ${PIN_TONES[cell.pinTone]}`;
