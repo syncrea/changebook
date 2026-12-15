@@ -633,8 +633,15 @@ export class CommentLayerComponent {
     return true;
   }
 
+  /**
+   * Brings a pin's target to the middle of the view and opens its threads. The scroll is instant and placed again a
+   * frame later (lean-version-index D8): bodies above it render on the way and change their height, so a smooth
+   * scroll to a place computed before it would stop off target.
+   */
   #reveal(target: Element, pin: HTMLButtonElement): void {
-    target.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    const center = (): void => target.scrollIntoView({ block: 'center' });
+    center();
+    requestAnimationFrame(center);
     pin.focus({ preventScroll: true });
     const ref = refOf(target);
     if (ownPinOf(target) === pin) {

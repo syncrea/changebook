@@ -223,4 +223,30 @@ describe('the Changes tab of a large change (lean-version-index D6, D7)', () => 
     expect(shownWhenScrolled.every(Boolean)).toBe(true);
     scrollTo.mockRestore();
   });
+
+  it('reveals a thread on a line of a folded file: loads it, then scrolls to the line at once (spec "Revealing a thread on a line")', async () => {
+    const scrolled: { element: Element; smooth: boolean }[] = [];
+    const scrollIntoView = vi
+      .spyOn(Element.prototype, 'scrollIntoView')
+      .mockImplementation(function (
+        this: Element,
+        options?: boolean | ScrollIntoViewOptions,
+      ) {
+        scrolled.push({
+          element: this,
+          smooth: typeof options === 'object' && options.behavior === 'smooth',
+        });
+      });
+    const { sheet, settle, threads } = await setUp(
+      `/c/${ID}?tab=changes&thread=c_farline001`,
+    );
+    await threads.load(ID, 1);
+    await settle();
+    await settle();
+    const line = sheet(58).querySelector(`[data-cb-target="${FAR_LINE}"]`);
+    expect(line).not.toBeNull();
+    expect(scrolled.some((s) => s.element === line)).toBe(true);
+    expect(scrolled.some((s) => s.smooth)).toBe(false);
+    scrollIntoView.mockRestore();
+  });
 });

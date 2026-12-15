@@ -100,7 +100,7 @@ not overlap.
       placeholder of the estimated height, `content-visibility` as the spike decided. Verify: specs for "The
       fifty-first file", "Opening a collapsed file" (one fetch, none for its neighbours) and a body that keeps its
       expanded context after scrolling away.
-- [ ] 5.5 Going to a file or line (tree, line reference, back-link, thread reveal) loads, renders, then scrolls (D7).
+- [x] 5.5 Going to a file or line (tree, line reference, back-link, thread reveal) loads, renders, then scrolls (D7).
       Verify: specs for "From the tree to a distant file" and "Revealing a thread on a line".
 - [ ] 5.6 Verify the look against `docs/design/DESIGN.md` (collapsed header with counts, the loading placeholder) on a
       phone and a wide screen with the generated change. Verify: screenshots in the change's changebook.
