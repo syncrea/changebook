@@ -52,6 +52,29 @@ export const scrollToLead = (
   requestAnimationFrame(() => place(element, lead, top));
 };
 
+/** How many frames {@link whenFound} looks for an element before it gives up (about two seconds). */
+const FIND_FRAMES = 120;
+
+/**
+ * Calls `then` with the element `find` answers as soon as it is in the page, looking once a frame for a while
+ * (lean-version-index D7): a body that renders after its file has loaded and its `@defer` block has run. Answers a
+ * function that stops looking.
+ */
+export const whenFound = (
+  find: () => HTMLElement | null,
+  then: (element: HTMLElement) => void,
+  frames = FIND_FRAMES,
+): (() => void) => {
+  let frame = 0;
+  const look = (left: number): void => {
+    const element = find();
+    if (element !== null) then(element);
+    else if (left > 0) frame = requestAnimationFrame(() => look(left - 1));
+  };
+  look(frames);
+  return () => cancelAnimationFrame(frame);
+};
+
 /** Rows of context above a marked range when it scrolls into view (three lines of 20 px). */
 export const MARK_LEAD = 60;
 

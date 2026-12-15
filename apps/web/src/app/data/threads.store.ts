@@ -1,10 +1,10 @@
 import { computed, inject } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import type {
-  BundleIndex,
   Result,
   Target,
   TextQuote,
+  VersionIndex,
 } from '@changebook/format';
 import {
   apiPaths,
@@ -84,7 +84,7 @@ export const decisionOn = (
  * this session counts as an answer), in the index's order.
  */
 export const openDecisions = (
-  index: BundleIndex | null | undefined,
+  index: VersionIndex | null | undefined,
   threads: readonly Thread[],
 ): readonly Target[] =>
   (index?.targets ?? []).filter(

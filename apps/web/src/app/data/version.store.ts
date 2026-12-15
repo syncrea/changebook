@@ -21,16 +21,17 @@ interface VersionState {
   readonly id: string | null;
   /** The version shown. */
   readonly number: number | null;
-  /** `bundle.json`, the format's index and the server's meta of that version. */
+  /** `bundle.json`, the format's skeleton index and the server's meta of that version. */
   readonly answer: VersionAnswer | null;
   readonly loading: boolean;
   readonly error: RequestFailure | null;
 }
 
 /**
- * The version on screen (`GET /api/bundles/:id/versions/:n`) with its index: the walkthrough's steps and blocks,
- * the parsed patch, the OpenSpec documents, every target, every reference and the back-links. Everything a tab
- * or the context pane shows comes from {@link VersionStore.index}. Provided by the change page.
+ * The version on screen (`GET /api/bundles/:id/versions/:n`) with its skeleton index (lean-version-index D1): the
+ * walkthrough's steps and blocks, the OpenSpec documents, a summary per touched file, the targets that are not
+ * files, every reference and the back-links. No diff line and no file content: those come one file at a time from
+ * the `FilePartsStore`. Provided by the change page.
  */
 export const VersionStore = signalStore(
   withState<VersionState>({

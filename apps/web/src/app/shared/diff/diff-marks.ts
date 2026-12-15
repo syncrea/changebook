@@ -1,13 +1,12 @@
 import {
-  changedRuns,
-  contentPath,
-  findPatchFile,
+  findTouchedFile,
+  locateReference,
   parseReference,
-  resolveReference,
-  type BundleIndex,
-  type PatchFile,
+  type FilePart,
+  type FileSummary,
   type Reference,
   type Side,
+  type VersionIndex,
 } from '@changebook/format';
 import type { Thread } from '@changebook/format/contract';
 
@@ -17,17 +16,17 @@ import { splitLines, type DiffMark, type FileContents } from './diff-rows';
 export const lineKey = (side: Side, line: number): string => `${side}:${line}`;
 
 /**
- * A file a view shows: a touched file of the patch, or a file the story refers to that the change does not touch,
- * by its path (a context file, add-plan-phase D4). A context file is the same on both sides: its lines key on the
- * new side, whichever side a reference names.
+ * A file a view shows: a touched file of the patch (its summary), or a file the story refers to that the change
+ * does not touch, by its path (a context file, add-plan-phase D4). A context file is the same on both sides: its
+ * lines key on the new side, whichever side a reference names.
  */
-export type ShownFile = PatchFile | { readonly context: string };
+export type ShownFile = FileSummary | { readonly context: string };
 
 /** Whether a reference's path names `file` (a touched file under its old or new path, or the context file). */
-const names = (index: BundleIndex, path: string, file: ShownFile): boolean =>
+const names = (index: VersionIndex, path: string, file: ShownFile): boolean =>
   'context' in file
-    ? path === file.context && findPatchFile(index, path) === undefined
-    : findPatchFile(index, path) === file;
+    ? path === file.context && findTouchedFile(index, path) === undefined
+    : findTouchedFile(index, path)?.path === file.path;
 
 /** The side a line of `file` keys on: its own, but always the new one for a context file. */
 const sideIn = (file: ShownFile, side: Side): Side =>
@@ -35,10 +34,10 @@ const sideIn = (file: ShownFile, side: Side): Side =>
 
 /** The context file a `code:` path names in `index`, or undefined when the patch touches it or none is bundled. */
 export const contextFileOf = (
-  index: BundleIndex,
+  index: VersionIndex,
   path: string,
 ): { readonly context: string } | undefined =>
-  findPatchFile(index, path) === undefined && index.context.includes(path)
+  findTouchedFile(index, path) === undefined && index.context.includes(path)
     ? { context: path }
     : undefined;
 
@@ -57,7 +56,7 @@ const MAX_COVERED = 5000;
  * inside a referenced range count, as in the index's back-links.
  */
 export const lineCoverage = (
-  index: BundleIndex,
+  index: VersionIndex,
   file: ShownFile,
 ): ReadonlyMap<string, readonly CoveringPlace[]> => {
   const covered = new Map<string, CoveringPlace[]>();
@@ -65,7 +64,7 @@ export const lineCoverage = (
   const labelOf = (place: string): string => {
     let label = labels.get(place);
     if (label === undefined) {
-      const target = resolveReference(index, place);
+      const target = locateReference(index, place);
       label = target.ok ? target.value.label : place;
       labels.set(place, label);
     }
@@ -120,7 +119,7 @@ export const FILE_DOCK = 'file';
  * (`code:`).
  */
 export const dockedThreads = (
-  index: BundleIndex,
+  index: VersionIndex,
   threads: readonly Thread[],
   file: ShownFile,
   kind: 'patch' | 'code',
@@ -146,32 +145,32 @@ export const dockedThreads = (
   return docked;
 };
 
-/** A touched file's before and after contents from the index, split into lines (absent when not in the bundle). */
-export const contentsOf = (
-  index: BundleIndex,
-  file: PatchFile,
-): FileContents => {
-  const before =
-    file.change === 'added'
-      ? undefined
-      : index.contents[contentPath(file, 'old')];
-  const after =
-    file.change === 'deleted'
-      ? undefined
-      : index.contents[contentPath(file, 'new')];
-  return {
+const split = new WeakMap<FilePart, FileContents>();
+
+/**
+ * A file's before and after contents from its loaded parts, split into lines (absent when not in the bundle, or not
+ * loaded). The same part answers the same lines: a part never changes once loaded.
+ */
+export const contentsOf = (part: FilePart | undefined): FileContents => {
+  if (part === undefined) return {};
+  const known = split.get(part);
+  if (known !== undefined) return known;
+  const { old: before, new: after } = part.contents ?? {};
+  const contents = {
     ...(before === undefined ? {} : { before: splitLines(before) }),
     ...(after === undefined ? {} : { after: splitLines(after) }),
   };
+  split.set(part, contents);
+  return contents;
 };
 
-/** The lines of one side the diff changes (added on the new side, deleted on the old one). */
+/** The lines of one side the diff changes (added on the new side, deleted on the old one), from its summary. */
 export const changedLines = (
-  file: PatchFile,
+  file: Pick<FileSummary, 'runs'>,
   side: Side,
 ): ReadonlySet<number> => {
   const lines = new Set<number>();
-  for (const run of changedRuns(file))
+  for (const run of file.runs)
     if (run.side === side)
       for (let n = run.first; n <= run.last; n++) lines.add(n);
   return lines;

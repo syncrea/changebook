@@ -9,9 +9,14 @@ import {
   ViewContainerRef,
   type ComponentRef,
 } from '@angular/core';
-import type { BundleIndex, Reference, ReferenceKind } from '@changebook/format';
+import type {
+  Reference,
+  ReferenceKind,
+  VersionIndex,
+} from '@changebook/format';
 import type { Thread } from '@changebook/format/contract';
 
+import type { LoadedFiles } from '../../data/file-parts.store';
 import { PANE_CONTENT, type PaneContentOutputs } from './pane-content';
 
 /**
@@ -27,7 +32,8 @@ export class PaneContentHostDirective {
   readonly kind = input.required<ReferenceKind>();
   readonly reference = input.required<string>();
   readonly parsed = input.required<Reference>();
-  readonly index = input.required<BundleIndex>();
+  readonly index = input.required<VersionIndex>();
+  readonly files = input.required<LoadedFiles>();
   readonly bundleId = input.required<string>();
   readonly version = input.required<number>();
   readonly threads = input.required<readonly Thread[]>();
@@ -58,6 +64,7 @@ export class PaneContentHostDirective {
         inputBinding('reference', this.reference),
         inputBinding('parsed', this.parsed),
         inputBinding('index', this.index),
+        inputBinding('files', this.files),
         inputBinding('bundleId', this.bundleId),
         inputBinding('version', this.version),
         inputBinding('threads', this.threads),

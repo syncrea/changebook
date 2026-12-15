@@ -25,7 +25,13 @@ import {
 
 import { OPEN_STATUSES } from '../change-list';
 import { API_FETCH, EVENT_SOURCE, type EventSourceLike } from '../transport';
-import { OWNER, placeThread, seedChanges, type MockChange } from './mock-data';
+import {
+  OWNER,
+  placeThread,
+  seedChanges,
+  sourceOf,
+  type MockChange,
+} from './mock-data';
 
 /** How the mock starts. */
 export interface MockOptions {
@@ -185,6 +191,7 @@ export class MockServer {
       versionNote: 'Published again by the mock.',
     };
     change.versions.push({
+      ...latest,
       index: { ...latest.index, bundle },
       bundle,
       meta: { ...latest.meta, publishedAt: at },
@@ -325,9 +332,14 @@ export class MockServer {
   ): Response {
     if (rest === '' && method === 'GET') return json(200, this.#detail(change));
     if (rest === '' && method === 'DELETE') return this.#delete(change, url);
-    const version = /^\/versions\/(\d+)(\/files\/(.+))?$/.exec(rest);
+    const version = /^\/versions\/(\d+)(?:\/(files|diff)\/(.+))?$/.exec(rest);
     if (version !== null && method === 'GET')
-      return this.#version(change, Number(version[1]), version[3]);
+      return this.#version(
+        change,
+        Number(version[1]),
+        version[2] as 'files' | 'diff' | undefined,
+        version[3],
+      );
     if (rest === '/compare' && method === 'GET')
       return this.#compare(change, url);
     if (rest === '/comments' && method === 'GET')
@@ -352,20 +364,38 @@ export class MockServer {
     return refuse(404, 'not-found', 'No such route.');
   }
 
-  #version(change: MockChange, n: number, file?: string): Response {
+  /**
+   * A version (its skeleton), one of its files raw (`files/<path>`), or one touched file's diff (`diff/<path>`,
+   * lean-version-index D3). Paths are looked up, never joined.
+   */
+  #version(
+    change: MockChange,
+    n: number,
+    route?: 'files' | 'diff',
+    file?: string,
+  ): Response {
     const found = change.versions.find((v) => v.bundle.version === n);
     if (found === undefined)
       return refuse(404, 'not-found', 'No such version.');
-    if (file === undefined)
+    if (route === undefined || file === undefined) {
       return json(200, {
         bundle: found.bundle,
         index: found.index,
         meta: found.meta,
       });
-    const text = found.index.contents[decodeURIComponent(file)];
-    return text === undefined
+    }
+    const path = file.split('/').map(decodeURIComponent).join('/');
+    if (route === 'diff') {
+      const touched = found.index.files.some((f) => f.path === path);
+      const diff = touched ? found.parts(path)?.diff : undefined;
+      return diff === undefined
+        ? refuse(404, 'not-found', 'The version does not touch that file.')
+        : json(200, { path, diff });
+    }
+    const bytes = found.files.get(path);
+    return bytes === undefined
       ? refuse(404, 'not-found', 'No such file.')
-      : new Response(text, {
+      : new Response(new Uint8Array(bytes), {
           headers: { 'Content-Type': 'text/plain; charset=utf-8' },
         });
   }
@@ -392,8 +422,8 @@ export class MockServer {
     if (from === undefined || to === undefined)
       return refuse(404, 'not-found', 'No such version.');
     const result = compareVersions(
-      from.index,
-      to.index,
+      sourceOf(from),
+      sourceOf(to),
       change.versions.map((v) => v.bundle),
     );
     return result.ok
@@ -420,7 +450,7 @@ export class MockServer {
     const { version, target, quote, choice, draft = true } = parsed.data;
     const made = change.versions.find((v) => v.bundle.version === version);
     if (made === undefined) return refuse(404, 'not-found', 'No such version.');
-    const parts = anchorPartsOf(made.index, target, quote);
+    const parts = anchorPartsOf(sourceOf(made), target, quote);
     if (!parts.ok) return refuse(400, parts.error.code, parts.error.reason);
     const { snapshot, options } = parts.value;
     const picked =

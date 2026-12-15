@@ -1,28 +1,32 @@
 import { Component, computed, input, output } from '@angular/core';
 import {
   backlinksOf,
-  findPatchFile,
+  findTouchedFile,
   formatReference,
-  type BundleIndex,
   type Reference,
+  type VersionIndex,
 } from '@changebook/format';
 import type { Thread } from '@changebook/format/contract';
 
+import { fileLoad, type LoadedFiles } from '../../data/file-parts.store';
 import type { PaneContentOutputs } from '../pane/pane-content';
 import { contentsOf, dockedThreads, lineCoverage, markOf } from './diff-marks';
 import { extendRange, linesReference } from './diff-rows';
 import { DiffViewComponent, type LinePick } from './diff-view.component';
 import { FileFactsComponent } from './file-facts.component';
+import { FileLoadingComponent } from './file-loading.component';
 import { followMark } from './scroll-into-view';
 
 /**
  * The context pane's body for `patch:` references (add-web D3, D6): the file's facts, then its unified diff with
  * the referenced lines or hunk highlighted and scrolled into view, back-link bars, and open threads docked under
  * their line. A line number opens that line here (Shift extends the open range, Ctrl/Cmd opens it in Changes).
+ * The facts come from the file's summary; the diff shows once the file's parts have arrived, a loading line until
+ * then (lean-version-index D7).
  */
 @Component({
   selector: 'app-diff-pane',
-  imports: [DiffViewComponent, FileFactsComponent],
+  imports: [DiffViewComponent, FileFactsComponent, FileLoadingComponent],
   host: { class: 'block' },
   template: `
     @if (file(); as f) {
@@ -35,9 +39,9 @@ import { followMark } from './scroll-into-view';
         <p class="m-0 px-4 pb-4 text-note text-mist">
           No lines changed: only the file's name or mode.
         </p>
-      } @else {
+      } @else if (diff(); as d) {
         <app-diff-view
-          [file]="f"
+          [file]="d"
           [contents]="contents()"
           [mark]="mark()"
           [coverage]="coverage()"
@@ -45,6 +49,8 @@ import { followMark } from './scroll-into-view';
           (linePick)="pickLine($event)"
           (reveal)="reveal.emit($event)"
         />
+      } @else {
+        <app-file-loading [state]="load()" />
       }
     } @else {
       <p class="m-0 px-4 py-3 text-note text-mist">
@@ -56,7 +62,8 @@ import { followMark } from './scroll-into-view';
 export class DiffPaneComponent {
   readonly reference = input.required<string>();
   readonly parsed = input.required<Reference>();
-  readonly index = input.required<BundleIndex>();
+  readonly index = input.required<VersionIndex>();
+  readonly files = input.required<LoadedFiles>();
   readonly bundleId = input.required<string>();
   readonly version = input.required<number>();
   readonly threads = input.required<readonly Thread[]>();
@@ -64,16 +71,22 @@ export class DiffPaneComponent {
   readonly openReference = output<PaneContentOutputs['openReference']>();
   readonly reveal = output<string>();
 
+  /** The touched file's summary. */
   readonly file = computed(() => {
     const parsed = this.parsed();
     return parsed.kind === 'patch'
-      ? findPatchFile(this.index(), parsed.path)
+      ? findTouchedFile(this.index(), parsed.path)
       : undefined;
   });
-  readonly contents = computed(() => {
+  readonly #part = computed(() => {
     const file = this.file();
-    return file === undefined ? {} : contentsOf(this.index(), file);
+    return file === undefined ? undefined : this.files().parts(file.path);
   });
+  readonly load = computed(() =>
+    fileLoad(this.files(), this.file()?.path ?? ''),
+  );
+  readonly diff = computed(() => this.#part()?.diff);
+  readonly contents = computed(() => contentsOf(this.#part()));
   readonly mark = computed(() => markOf(this.parsed()));
   readonly coverage = computed(() => {
     const file = this.file();

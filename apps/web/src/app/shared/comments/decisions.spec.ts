@@ -7,6 +7,7 @@ import { ChangeStore } from '../../data/change.store';
 import { CommentModeStore } from '../../data/comment-mode.store';
 import { MOCK_SERVER, provideMockApi } from '../../data/mock/mock-api';
 import { ThreadsStore } from '../../data/threads.store';
+import { FilePartsStore } from '../../data/file-parts.store';
 import { VersionStore } from '../../data/version.store';
 import { FeedbackTabComponent } from '../../features/feedback/feedback-tab.component';
 import { SpecTabComponent } from '../../features/spec/spec-tab.component';
@@ -41,6 +42,7 @@ const setUp = async (id = 'hello-name', version = 1) => {
     providers: [
       ChangeStore,
       VersionStore,
+      FilePartsStore,
       ThreadsStore,
       CommentModeStore,
       provideRouter([{ path: '**', children: [] }]),
@@ -219,6 +221,7 @@ describe('quick decisions (add-list-items-and-quick-decisions D8, D11)', () => {
       providers: [
         ChangeStore,
         VersionStore,
+        FilePartsStore,
         ThreadsStore,
         CommentModeStore,
         provideRouter([{ path: '**', children: [] }]),

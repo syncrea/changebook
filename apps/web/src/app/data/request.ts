@@ -110,6 +110,11 @@ export class ApiClient {
     return this.#run(urlOf(path, query), { method: 'GET' }, schema);
   }
 
+  /** `GET path` of a file served as text (a version's file under `files/`), its body as it is. */
+  getText(path: string): Promise<Result<string, RequestFailure>> {
+    return this.#run<string>(urlOf(path), { method: 'GET' }, 'text');
+  }
+
   /** A change (`POST`, `PATCH`, `PUT`, `DELETE`) whose answer is checked with `schema`. */
   send<T>(
     method: Method,
@@ -144,14 +149,17 @@ export class ApiClient {
   async #run<T>(
     url: string,
     init: RequestInit,
-    schema: z.ZodType<T> | undefined,
+    schema: z.ZodType<T> | 'text' | undefined,
   ): Promise<Result<T, RequestFailure>> {
     let response: Response;
     try {
       response = await this.#fetch(url, {
         ...init,
         credentials: 'same-origin',
-        headers: { Accept: 'application/json', ...init.headers },
+        headers: {
+          Accept: schema === 'text' ? '*/*' : 'application/json',
+          ...init.headers,
+        },
       });
     } catch {
       return err({
@@ -160,6 +168,18 @@ export class ApiClient {
         code: 'unreachable',
         message: 'The server cannot be reached.',
       });
+    }
+    if (schema === 'text' && response.ok) {
+      try {
+        return ok((await response.text()) as T);
+      } catch {
+        return err({
+          kind: 'unreachable',
+          status: 0,
+          code: 'unreachable',
+          message: 'The server cannot be reached.',
+        });
+      }
     }
     const body = await readJson(response);
     if (!response.ok) {
@@ -172,7 +192,7 @@ export class ApiClient {
         this.#unauthorized.next();
       return err(failure);
     }
-    if (schema === undefined) return ok(undefined as T);
+    if (schema === undefined || schema === 'text') return ok(undefined as T);
     const parsed = schema.safeParse(body);
     return parsed.success
       ? ok(parsed.data)

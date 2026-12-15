@@ -2,6 +2,7 @@ import type { CanMatchFn, Routes } from '@angular/router';
 
 import { ChangeStore } from '../../data/change.store';
 import { CommentModeStore } from '../../data/comment-mode.store';
+import { FilePartsStore } from '../../data/file-parts.store';
 import { tabOf, type ChangeTab } from '../../data/references';
 import { ThreadsStore } from '../../data/threads.store';
 import { VersionStore } from '../../data/version.store';
@@ -50,6 +51,7 @@ const tabs: Routes = [
 const changeProviders = [
   ChangeStore,
   VersionStore,
+  FilePartsStore,
   ThreadsStore,
   CommentModeStore,
   RailSlot,

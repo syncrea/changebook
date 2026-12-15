@@ -1,7 +1,7 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
-import type { BundleIndex } from '@changebook/format';
+import type { VersionIndex } from '@changebook/format';
 
 import { ReferenceService } from '../../data/reference.service';
 import { VersionStore } from '../../data/version.store';
@@ -11,7 +11,7 @@ import {
 } from '../../shared/spec/spec-fixture.spec-support';
 import { SpecTabComponent } from './spec-tab.component';
 
-const open = async (index: BundleIndex, url: string) => {
+const open = async (index: VersionIndex, url: string) => {
   TestBed.configureTestingModule({
     providers: [
       provideRouter([{ path: '**', children: [] }]),

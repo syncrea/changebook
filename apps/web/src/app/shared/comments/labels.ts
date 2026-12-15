@@ -1,10 +1,10 @@
 import {
   formatReference,
   itemNumber,
-  resolveReference,
+  locateReference,
   type BlockKind,
-  type BundleIndex,
   type Reference,
+  type VersionIndex,
 } from '@changebook/format';
 
 import { parsedOf } from '../../data/references';
@@ -35,7 +35,7 @@ const span = (first: number, last: number): string =>
 /** The label of a step, a block or a node of the walkthrough. */
 const walkLabel = (
   parsed: Extract<Reference, { kind: 'walk' }>,
-  index: BundleIndex | null | undefined,
+  index: VersionIndex | null | undefined,
   label: string | undefined,
 ): string => {
   const steps = index?.walkthrough?.steps ?? [];
@@ -71,7 +71,7 @@ const lineLabel = (
 /** "Item 3 · Open Questions", "Item 2.1 · List · The guard", "Step 2 · Scenario 'No name'" (D6). */
 const itemLabel = (
   parsed: Extract<Reference, { kind: 'walk' | 'spec' | 'openspec' }>,
-  index: BundleIndex | null | undefined,
+  index: VersionIndex | null | undefined,
 ): string => {
   const path = parsed.item ?? [];
   const parent = formatReference({ ...parsed, item: [] });
@@ -87,7 +87,7 @@ const itemLabel = (
  */
 export const targetLabel = (
   ref: string,
-  index?: BundleIndex | null,
+  index?: VersionIndex | null,
 ): string => {
   const parsed = parsedOf(ref);
   if (parsed === undefined) return ref;
@@ -101,7 +101,7 @@ export const targetLabel = (
   const resolved =
     index === undefined || index === null
       ? undefined
-      : resolveReference(index, ref);
+      : locateReference(index, ref);
   const label = resolved?.ok === true ? resolved.value.label : undefined;
   switch (parsed.kind) {
     case 'patch':

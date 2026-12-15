@@ -86,16 +86,16 @@ not overlap.
 
 ## 5. web: summaries, a file cache, deferred bodies
 
-- [ ] 5.1 `data/version.store.ts` holds the skeleton; a new `data/file-parts.store.ts` loads, deduplicates and caches
+- [x] 5.1 `data/version.store.ts` holds the skeleton; a new `data/file-parts.store.ts` loads, deduplicates and caches
       a file's diff and contents per version (`parts` for `textOf`). The mock API serves the diff route. Verify: store
       specs for one fetch per file and a cache per version.
-- [ ] 5.2 The skeleton-only views (`change-view`, `walkthrough-tab`, `feedback-groups`, `shared/comments/labels.ts`,
+- [x] 5.2 The skeleton-only views (`change-view`, `walkthrough-tab`, `feedback-groups`, `shared/comments/labels.ts`,
       `data/references.ts`, `threads.store.ts` `openDecisions`) read summaries and `locateReference`. Verify: their
       specs pass on skeleton fixtures.
-- [ ] 5.3 The one-file views (`ref-preview`, `target-text`, `diff-pane`, `code-pane`, `diff-marks`) load their file
+- [x] 5.3 The one-file views (`ref-preview`, `target-text`, `diff-pane`, `code-pane`, `diff-marks`) load their file
       through the store and show a loading line until it arrives. Verify: component specs for loading, loaded and a
       failed load.
-- [ ] 5.4 `features/code/changes.ts`: `OPEN_FILES` 50, collapsing from the summary's `rows`. `file-diff` renders its
+- [x] 5.4 `features/code/changes.ts`: `OPEN_FILES` 50, collapsing from the summary's `rows`. `file-diff` renders its
       header from the summary and its body in `@defer (on viewport; prefetch on idle)` with a `when` trigger, a
       placeholder of the estimated height, `content-visibility` as the spike decided. Verify: specs for "The
       fifty-first file", "Opening a collapsed file" (one fetch, none for its neighbours) and a body that keeps its

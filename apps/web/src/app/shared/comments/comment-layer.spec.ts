@@ -5,6 +5,7 @@ import { provideRouter, Router } from '@angular/router';
 import { ChangeStore } from '../../data/change.store';
 import { CommentModeStore } from '../../data/comment-mode.store';
 import { provideMockApi } from '../../data/mock/mock-api';
+import { versionOf } from '../../data/mock/mock-data';
 import { ThreadsStore } from '../../data/threads.store';
 import { VersionStore } from '../../data/version.store';
 import { ShortcutRegistry } from '../shortcuts';
@@ -17,7 +18,11 @@ import { CommentLayerComponent } from './comment-layer.component';
   imports: [CommentFixtureComponent, CommentLayerComponent],
   template: `
     @if (version.index(); as index) {
-      <app-comment-fixture [index]="index" [threads]="threads.threads()" />
+      <app-comment-fixture
+        [index]="index"
+        [parts]="parts"
+        [threads]="threads.threads()"
+      />
     }
     <aside data-cb-composer-area>
       <p data-cb-target="patch:src/greet.ts#L3" data-cb-label="In the pane">
@@ -31,6 +36,7 @@ import { CommentLayerComponent } from './comment-layer.component';
 class HostComponent {
   readonly version = inject(VersionStore);
   readonly threads = inject(ThreadsStore);
+  readonly parts = versionOf('hello-bundle-v2').parts;
 }
 
 const OPEN_LINE = 'patch:src/greet.ts#L8'; // the seeded open thread is on L4–L8

@@ -8,6 +8,7 @@ import { CommentModeStore } from '../../data/comment-mode.store';
 import { provideMockApi } from '../../data/mock/mock-api';
 import { ReferenceService } from '../../data/reference.service';
 import { ThreadsStore } from '../../data/threads.store';
+import { FilePartsStore } from '../../data/file-parts.store';
 import { VersionStore } from '../../data/version.store';
 import { RailSlot } from '../../shared/rail-slot';
 import { ShortcutRegistry } from '../../shared/shortcuts';
@@ -19,6 +20,7 @@ import { WalkthroughTabComponent } from './walkthrough-tab.component';
   providers: [
     ChangeStore,
     VersionStore,
+    FilePartsStore,
     ThreadsStore,
     CommentModeStore,
     RailSlot,

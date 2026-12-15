@@ -8,12 +8,13 @@ import {
   output,
 } from '@angular/core';
 import {
-  resolveReference,
-  type BundleIndex,
+  locateReference,
   type Reference,
+  type VersionIndex,
 } from '@changebook/format';
 import { apiPaths, type Thread } from '@changebook/format/contract';
 
+import type { LoadedFiles } from '../../data/file-parts.store';
 import type { PaneContentOutputs } from '../pane/pane-content';
 import { DocSectionComponent } from './doc-section.component';
 import {
@@ -38,10 +39,10 @@ export type SpecPaneBody =
 
 /** The body for a reference in a version's index (pure, for the pane and its spec). */
 export const specPaneBody = (
-  index: BundleIndex,
+  index: VersionIndex,
   reference: string,
 ): SpecPaneBody => {
-  const target = resolveReference(index, reference);
+  const target = locateReference(index, reference);
   if (!target.ok) return { kind: 'missing', reason: target.error.reason };
   const canonical = target.value.ref;
   const openspec = index.openspec;
@@ -128,7 +129,9 @@ export class SpecPaneComponent {
 
   readonly reference = input.required<string>();
   readonly parsed = input.required<Reference>();
-  readonly index = input.required<BundleIndex>();
+  readonly index = input.required<VersionIndex>();
+  /** Unused here: these targets are not files. */
+  readonly files = input.required<LoadedFiles>();
   readonly bundleId = input.required<string>();
   readonly version = input.required<number>();
   readonly threads = input.required<readonly Thread[]>();
@@ -148,7 +151,7 @@ export class SpecPaneComponent {
 
   /** The scenario or task the reference points at: it takes the highlighter. */
   readonly lit = computed(() => {
-    const target = resolveReference(this.index(), this.reference());
+    const target = locateReference(this.index(), this.reference());
     return target.ok &&
       (target.value.kind === 'scenario' || target.value.kind === 'task')
       ? target.value.ref

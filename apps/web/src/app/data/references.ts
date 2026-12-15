@@ -1,12 +1,14 @@
 import {
   backlinksOf,
-  findPatchFile,
+  findTouchedFile,
+  locateReference,
+  NO_PARTS,
   parseTarget,
-  resolveReference,
-  type BundleIndex,
+  readTarget,
   type Reference,
   type ReferenceKind,
   type TargetKind,
+  type VersionIndex,
 } from '@changebook/format';
 
 /** The tabs of the change view (`?tab=`, D2). */
@@ -51,12 +53,24 @@ export const parsedOf = (ref: string): Reference | undefined => {
  * D4): shown whole in the pane, it has no place of its own in the Changes tab's diffs.
  */
 export const isContextReference = (
-  index: BundleIndex,
+  index: VersionIndex,
   ref: Reference,
 ): boolean =>
   ref.kind === 'code' &&
-  findPatchFile(index, ref.path) === undefined &&
+  findTouchedFile(index, ref.path) === undefined &&
   index.context.includes(ref.path);
+
+/**
+ * The file whose parts a reference's text needs (lean-version-index D7): a touched file's path after the change,
+ * or a context file's; undefined for a reference that is not a file's or does not resolve.
+ */
+export const fileOf = (
+  index: VersionIndex,
+  ref: string,
+): string | undefined => {
+  const located = locateReference(index, ref);
+  return located.ok ? located.value.path : undefined;
+};
 
 const lineText = (first: number, last: number): string =>
   first === last ? `Line ${first}` : `Lines ${first}–${last}`;
@@ -107,12 +121,12 @@ const subtitleOf = (
 
 /** The pane head of a reference in a version's index. */
 export const paneHeadingOf = (
-  index: BundleIndex,
+  index: VersionIndex,
   ref: string,
 ): PaneHeading | undefined => {
   const parsed = parsedOf(ref);
   if (parsed === undefined) return undefined;
-  const target = resolveReference(index, ref);
+  const target = locateReference(index, ref);
   return {
     kind: parsed.kind,
     title: titleOf(parsed),
@@ -140,13 +154,16 @@ export interface BacklinkRow {
 
 const EXCERPT = 72;
 
-/** The places that refer to `ref` or into it, with their labels, in the order of the index. */
+/**
+ * The places that refer to `ref` or into it, with their labels, in the order of the index. Places are parts of the
+ * walkthrough and the OpenSpec change, whose text the skeleton holds: no file is read.
+ */
 export const backlinkRowsOf = (
-  index: BundleIndex,
+  index: VersionIndex,
   ref: string,
 ): readonly BacklinkRow[] =>
   backlinksOf(index, ref).map((place) => {
-    const target = resolveReference(index, place);
+    const target = readTarget(index, NO_PARTS, place);
     if (!target.ok)
       return { place, kind: 'unknown', where: place, excerpt: '' };
     const text = target.value.text.replace(/\s+/g, ' ').trim();

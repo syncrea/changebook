@@ -1,5 +1,4 @@
 import { TestBed } from '@angular/core/testing';
-import type { PatchFile } from '@changebook/format';
 
 import {
   contextTree,
@@ -10,14 +9,11 @@ import {
 } from './file-tree';
 import { FileTreeComponent } from './file-tree.component';
 
-const file = (path: string): PatchFile => ({
+const file = (path: string) => ({
   path,
-  change: 'modified',
-  binary: false,
-  additions: 1,
-  deletions: 0,
-  hunks: [],
-  line: 1,
+  change: 'modified' as const,
+  added: 1,
+  deleted: 0,
 });
 
 const files = [

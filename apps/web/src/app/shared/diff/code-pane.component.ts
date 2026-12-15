@@ -1,16 +1,15 @@
 import { Component, computed, input, output } from '@angular/core';
 import {
   backlinksOf,
-  contentPath,
-  contextPath,
-  findPatchFile,
+  findTouchedFile,
   formatReference,
-  type BundleIndex,
   type Reference,
   type Side,
+  type VersionIndex,
 } from '@changebook/format';
 import type { Thread } from '@changebook/format/contract';
 
+import { fileLoad, type LoadedFiles } from '../../data/file-parts.store';
 import type { PaneContentOutputs } from '../pane/pane-content';
 import {
   changedLines,
@@ -22,6 +21,7 @@ import {
 import { extendRange, linesReference, splitLines } from './diff-rows';
 import type { LinePick } from './diff-lines.component';
 import { FileFactsComponent } from './file-facts.component';
+import { FileLoadingComponent } from './file-loading.component';
 import { followMark } from './scroll-into-view';
 import { WholeFileComponent } from './whole-file.component';
 
@@ -31,10 +31,11 @@ import { WholeFileComponent } from './whole-file.component';
  * view, back-link bars and docked threads. A line number opens that line here (Shift extends the open range).
  * A file the story refers to that the change does not touch (a context file, add-plan-phase D6) opens whole the
  * same way, without change marks, its facts saying it is unchanged; its lines are `code:` ranges on the new side.
+ * The content shows once the file's parts have arrived, a loading line until then (lean-version-index D7).
  */
 @Component({
   selector: 'app-code-pane',
-  imports: [FileFactsComponent, WholeFileComponent],
+  imports: [FileFactsComponent, FileLoadingComponent, WholeFileComponent],
   host: { class: 'block' },
   template: `
     @if (shownFile(); as shown) {
@@ -54,6 +55,8 @@ import { WholeFileComponent } from './whole-file.component';
           (linePick)="pickLine($event)"
           (reveal)="reveal.emit($event)"
         />
+      } @else if (bundled()) {
+        <app-file-loading [state]="load()" what="file" />
       } @else {
         <p class="m-0 px-4 pb-4 text-note text-mist">
           The bundle does not hold this file
@@ -72,7 +75,8 @@ import { WholeFileComponent } from './whole-file.component';
 export class CodePaneComponent {
   readonly reference = input.required<string>();
   readonly parsed = input.required<Reference>();
-  readonly index = input.required<BundleIndex>();
+  readonly index = input.required<VersionIndex>();
+  readonly files = input.required<LoadedFiles>();
   readonly bundleId = input.required<string>();
   readonly version = input.required<number>();
   readonly threads = input.required<readonly Thread[]>();
@@ -88,7 +92,7 @@ export class CodePaneComponent {
   /** The touched file the reference names, if the patch touches it. */
   readonly patchFile = computed(() =>
     this.parsed().kind === 'code'
-      ? findPatchFile(this.index(), this.#refPath())
+      ? findTouchedFile(this.index(), this.#refPath())
       : undefined,
   );
   /** The file's path: a touched file's after the change, or the context file's. */
@@ -110,15 +114,20 @@ export class CodePaneComponent {
       : parsed.lines;
   });
   readonly side = computed<Side>(() => this.mark()?.side ?? 'new');
+  /** Whether the bundle holds the side shown (a context file's one side always). */
+  readonly bundled = computed(() => {
+    const shown = this.shownFile();
+    return (
+      shown !== undefined &&
+      ('context' in shown || shown.lines[this.side()] !== undefined)
+    );
+  });
+  readonly load = computed(() => fileLoad(this.files(), this.path()));
   readonly lines = computed(() => {
     const shown = this.shownFile();
-    if (shown === undefined) return null;
-    const text =
-      this.index().contents[
-        'context' in shown
-          ? contextPath(shown.context)
-          : contentPath(shown, this.side())
-      ];
+    if (shown === undefined || !this.bundled()) return null;
+    const contents = this.files().parts(this.path())?.contents;
+    const text = 'context' in shown ? contents?.new : contents?.[this.side()];
     return text === undefined ? null : splitLines(text);
   });
   readonly changed = computed(() => {
