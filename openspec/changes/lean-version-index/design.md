@@ -124,6 +124,17 @@ does not change. The API passes a `FileParts` source that reads from both versio
   with an explicit `when` trigger for D7's "go to". The `@placeholder` is a box of the estimated height:
   `rows × the row height of the chosen view + hunk separators`. While the diff is loading, the `@loading` block keeps
   that height and says "Loading the diff".
+- The heights, measured in the spike (D8) in Chromium. At desktop width (1440 px, body about 1 084 px wide): the file
+  header 44 px; a row of one visual line 20 px in unified, split and whole file alike (a split pair is as tall as
+  its taller side); a hunk header 25.4 px; a gap ("Show N hidden lines") 25.4 px. So a unified body is
+  `rows × 20 + (hunks + gaps) × 25.4` (measured: 18 rows, 2 hunks, 3 gaps = 487 px) and a whole file `lines × 20`
+  (60 lines = 1 200 px). A wrapped line adds 20 px per extra visual line: unified holds about 110 characters per
+  line, a split side about 53, so in split ordinary code wraps often (a file of 55-character lines showed every
+  context pair at 40 px, its 500-character line at 200 px against 100 px in unified). At phone width (390 px):
+  the header wraps to 77 px; a visual line is 17.4 px and holds about 40 characters, so most code rows are 34.8 or
+  52.2 px; a hunk header wraps to 42.8 px; a gap stays 25.4 px. Phones have no split view (the layout control is
+  hidden below 760 px). The estimate uses 20 px a row on desktop (split: 30 px, for its wraps) and 35 px on phones;
+  `contain-intrinsic-size: auto` corrects it once a body has rendered.
 - A rendered body gets `content-visibility: auto; contain-intrinsic-size: auto <estimate>px`. The browser skips
   painting it off screen and, through `auto`, remembers its last real height.
 - `@defer` never turns back into its placeholder. A body once rendered keeps its state (expanded context, split or
@@ -160,7 +171,49 @@ there may answer a zero box. The spike adds `content-visibility: auto` to today'
 change and checks: pins of threads on files far below the viewport, revealing such a thread, selecting text across a
 body's edge, and the browser's find. Pins that only need to be right on screen are fine. A pin that must be placed
 off screen measures after the body renders (it is revealed first, D7), or the property moves to the inner diff table.
-The spike's answer is written into this decision before task group 5 (web) starts.
+
+**The spike's answer** (task 1, 2026-12-15). A generated change of 500 touched files (3 changed lines each, every
+tenth with a line of about 500 characters), published with the CLI to a local server, all 500 files open, five
+threads on files 399 to 470 (lines, an old-side line, a range, a whole file). Driven with Playwright in headless
+Chromium at 1440 × 900 and 390 × 844, once as today and once with
+`content-visibility: auto; contain-intrinsic-size: auto 600px` on `app-diff-view` and `app-whole-file`:
+
+- **Today's diff rows already skip.** `app-diff-lines` renders its rows in chunks of 150, each
+  `content-visibility: auto` with an estimate of 20 px per item. The comment layer has lived inside skipped content
+  since `add-web`; the property on the body adds an outer level of the same.
+- **Pins and docks: right.** Pins in diff bodies are not measured: the layer puts them into the line's
+  `data-cb-pin` slot or the row's last cell, and docked threads are rows of the diff. Before the body was on screen
+  every pin sat on its row (same top, 20 × 20 px), and `getBoundingClientRect` on a row in a skipped body answered a
+  real box, not a zero one (Chromium lays out the skipped subtree for the call). Only the absolute page position is
+  an estimate while the bodies above are: it moved by 20–900 px once they rendered. Nothing in the comment layer
+  uses an off-screen position except the reveal below. Only diagram pins (`overlay`) are measured, and they are not
+  in diff bodies.
+- **Reveal: the smooth scroll misses, with or without the property.** The comment layer's `#reveal`
+  (`scrollIntoView({ block: 'center', behavior: 'smooth' })`), used by the Feedback list's "Show" (`?thread=`) and by
+  `n`/`p`, aims at a position computed before the scroll. The bodies it passes render on the way and change their
+  height, so it stops off target: today the line of file 400 ended 1 040 px below the viewport's top (out of view on
+  a 900 px screen), with the property 1 460 px above it, and `n` from the top of the tab missed by 5–16 000 px. The
+  instant scroll of `?at=` (`scrollToLead`: place, then place again a frame later) put the line exactly 152 px below
+  the top in every run. An instant `scrollIntoView` landed the line in view (440 px, 463 px after the neighbours
+  rendered); a second instant scroll a frame later centres it.
+- **Selection: unchanged.** A drag across the edge between two bodies gives the "select within one part" hint, a
+  drag inside the last line of a body opens the composer with its quote, and a drag held at the viewport's bottom
+  auto-scrolls and extends the selection into bodies that were skipped (from file 401 to 408), as without the
+  property.
+- **Find: works headless.** `window.find` found a word in a skipped body near the end and scrolled it into view, in
+  both runs and at both widths. Chromium's own Ctrl+F (find-in-page) could not be driven headless; Chromium
+  documents that it searches `content-visibility: auto` content and reveals it. Firefox and Safari were not tried.
+- **Cost.** Opening the tab took about 2 s with and without the property (500 files, 9 100 rows, 143 000 elements):
+  the chunks already skip layout and paint, and the DOM is built either way. The saving comes from `@defer` (D6),
+  not from the property. No console errors in any run.
+
+**Decision.** The property goes on the rendered body (the `app-diff-view` or `app-whole-file` host), with
+`contain-intrinsic-size: auto <estimate>px` from D6; the chunks inside keep theirs. Marks need no change: pins and
+docks are placed in the DOM, not measured. The web package must change how it reveals: `#reveal` in
+`comment-layer.component.ts` scrolls instantly and places again after a frame, as `scrollToLead` does (no smooth
+scroll to a target that is not on screen), and after the body has rendered (D7's `when` trigger, then
+`afterNextRender`). The chunk estimate in `diff-lines.component.ts` (`length × 20`) uses the heights below for
+hunk headers and gaps too.
 
 ### D9 The limits stay
 
@@ -199,5 +252,4 @@ what the owner looks at. A change past the limits is refused by `changebook chec
 
 ## Open Questions
 
-- The row height per view (unified, split, whole file) used for the estimate: measured in the spike, not specified.
 - Whether `prefetch on idle` for the open bodies is worth it on a slow phone: decided by trying it on the e2e change.
