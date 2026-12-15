@@ -18,8 +18,13 @@ export interface Context {
   readonly out: (text: string) => void;
   /** Writes progress and warnings (stderr). */
   readonly err: (text: string) => void;
-  /** Where hidden input is read from (`login`). */
-  readonly stdin: NodeJS.ReadableStream & { isTTY?: boolean };
+  /** Where hidden input is read from (`login`), and the key shortcuts of `serve` in a terminal. */
+  readonly stdin: NodeJS.ReadableStream & {
+    isTTY?: boolean;
+    setRawMode?: (mode: boolean) => unknown;
+  };
+  /** Whether stdout is a terminal (`serve` prints a login link only then, never into a log or a file). */
+  readonly stdoutIsTTY?: boolean;
   /** Where a prompt's question goes. */
   readonly stderr: NodeJS.WritableStream;
   /** Mermaid's parser file (default: `changebook-mermaid.mjs` next to the CLI; add-plan-phase D8). */

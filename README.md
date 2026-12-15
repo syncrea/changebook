@@ -37,21 +37,29 @@ You need Node 24 and a coding agent.
    changebook serve
    ```
 
-2. **Open the web**, logged in, from another terminal:
+2. **Open the web**: `serve` prints a login link that logs you in once, within 10 minutes. In its terminal, `l`
+   prints a new link, `o` opens the browser logged in and `q` stops (Ctrl+C too). From another terminal,
+   `changebook open` does the same:
 
    ```bash
    changebook open
    ```
 
+   `serve` prints the link only to a terminal: started from a script or into a log, it prints none.
+
 3. **Install changebook for your agent** (below). On the same machine the agent needs no settings: the CLI finds the
-   local server by itself.
+   local server by itself. An agent elsewhere (in a container, on another machine) needs a token: start `serve` with
+   `--host` on an address it can reach, run `changebook token --name <agent>` and give the agent the two lines it
+   prints, `CHANGEBOOK_URL` (set to the address the agent reaches) and `CHANGEBOOK_TOKEN`. `changebook token list`
+   shows the tokens, `changebook token revoke <name>` ends one.
 
 4. **Ask your agent for a changebook** of the change it just made ("publish this for my review"). Comment in the web,
    finish the review, and the agent answers with the next version.
 
 Prefer a container? The image `ghcr.io/syncrea/changebook` runs the same server; [docs/self-hosting.md](docs/self-hosting.md)
-has `docker run`, Compose, the variables, backups and updates. Give your agent the server with `CHANGEBOOK_URL` and
-`CHANGEBOOK_PASSPHRASE` then, or run `changebook login` once.
+has `docker run`, Compose, the variables, backups and updates. Give your agent the server with `CHANGEBOOK_URL` and a
+token from `changebook token --name <agent> --server <url>` as `CHANGEBOOK_TOKEN` (or `CHANGEBOOK_PASSPHRASE`), or run
+`changebook login` once.
 
 ## Install for your agent
 

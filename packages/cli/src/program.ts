@@ -14,6 +14,7 @@ import { selfUpdate } from './commands/self-update.js';
 import { openWeb } from './commands/open.js';
 import { serve } from './commands/serve.js';
 import { setStatus } from './commands/status.js';
+import { listTokens, makeToken, revokeToken } from './commands/token.js';
 import {
   actOnThread,
   address,
@@ -291,6 +292,39 @@ const serverCommands = (program: Command, ctx: Context): void => {
     );
 };
 
+/** `changebook token`: tokens for agents elsewhere (a container, another machine), listed and revoked. */
+const tokenCommands = (program: Command, ctx: Context): void => {
+  const server = (command: Command): Command =>
+    command.option(
+      '--server <url>',
+      'the server (default: CHANGEBOOK_URL, else the local one)',
+    );
+  const token = server(
+    program
+      .command('token')
+      .enablePositionalOptions()
+      .description(
+        'make a token for an agent elsewhere and print CHANGEBOOK_URL and CHANGEBOOK_TOKEN for it',
+      )
+      .option('--name <agent>', 'the agent the token is for (required)')
+      .option('--json', 'as JSON'),
+  ).action((flags: { name?: string; server?: string; json?: boolean }) =>
+    makeToken(ctx, flags),
+  );
+  server(token.command('list'))
+    .description('list the tokens: names, ids and times (never their values)')
+    .option('--json', 'as JSON')
+    .action((flags: { server?: string; json?: boolean }) =>
+      listTokens(ctx, flags),
+    );
+  server(token.command('revoke <name-or-id>'))
+    .description('revoke a token, by its id or by a name only one token has')
+    .option('--json', 'as JSON')
+    .action((which: string, flags: { server?: string; json?: boolean }) =>
+      revokeToken(ctx, which, flags),
+    );
+};
+
 /** The commands of the local server, the browser, the credentials and updates (cli-server, local-server). */
 const machineCommands = (program: Command, ctx: Context): void => {
   program
@@ -335,6 +369,7 @@ const machineCommands = (program: Command, ctx: Context): void => {
     .description('revoke the token in use (CHANGEBOOK_TOKEN or the stored one)')
     .option('--server <url>', 'the server (default: CHANGEBOOK_URL)')
     .action((flags: { server?: string }) => logout(ctx, flags));
+  tokenCommands(program, ctx);
   program
     .command('self-update')
     .description('update the CLI the way it was installed (plugin, npm)')

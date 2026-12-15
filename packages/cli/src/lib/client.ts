@@ -6,6 +6,7 @@ import {
   createdTokenSchema,
   FORMAT,
   metaAnswerSchema,
+  type CreatedToken,
   type MetaAnswer,
 } from '@changebook/format';
 import type { z } from 'zod';
@@ -148,13 +149,15 @@ const refusal = async (response: Response): Promise<ServerError> => {
   );
 };
 
-/** Exchanges the passphrase for a named token (`POST /api/tokens`) and stores it. */
-const exchange = async (
-  ctx: Context,
+/**
+ * Exchanges the passphrase for a named token (`POST /api/tokens`) without storing it: `changebook token` hands it
+ * to an agent elsewhere.
+ */
+export const createToken = async (
   server: string,
   passphrase: string,
   name: string,
-): Promise<Credential> => {
+): Promise<CreatedToken> => {
   const response = await send(server, 'POST', apiPaths.tokens, {
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ passphrase, name }),
@@ -170,11 +173,22 @@ const exchange = async (
   const created = createdTokenSchema.safeParse(await response.json());
   if (!created.success)
     return fail(EXIT.refused, `${server} answered an unexpected token`);
+  return created.data;
+};
+
+/** Exchanges the passphrase for a named token (`POST /api/tokens`) and stores it. */
+const exchange = async (
+  ctx: Context,
+  server: string,
+  passphrase: string,
+  name: string,
+): Promise<Credential> => {
+  const created = await createToken(server, passphrase, name);
   const credential = {
     server,
-    token: created.data.token,
-    name: created.data.name,
-    id: created.data.id,
+    token: created.token,
+    name: created.name,
+    id: created.id,
   };
   await storeCredential(ctx, credential);
   return credential;
@@ -280,7 +294,7 @@ const authorized = async (
   return fail(
     EXIT.server,
     source === 'env'
-      ? `${server} refused CHANGEBOOK_TOKEN`
+      ? `${server} refused CHANGEBOOK_TOKEN (revoked, or the server's passphrase changed): ask the owner for a new one`
       : `${server} refused the stored token: set CHANGEBOOK_PASSPHRASE or run \`changebook login\``,
   );
 };

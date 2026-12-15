@@ -61,7 +61,7 @@ export interface Repository {
       stdin?: string;
       /** Mermaid's parser file (default: {@link BUILT_MERMAID}). */
       mermaid?: string;
-      /** More of the context: the browser opener, the server's module, the stop signal, the CLI's file. */
+      /** More of the context: the browser opener, the server's module, the stop signal, the CLI's file, a terminal. */
       context?: ContextExtras;
     },
   ) => Promise<Run>;
@@ -78,7 +78,16 @@ const sink = (chunks: string[]): Writable =>
 
 /** The parts of a {@link Context} a spec may set beyond the folder, the environment and the streams. */
 export type ContextExtras = Partial<
-  Pick<Context, 'openBrowser' | 'serverModule' | 'webDir' | 'stop' | 'cliFile'>
+  Pick<
+    Context,
+    | 'openBrowser'
+    | 'serverModule'
+    | 'webDir'
+    | 'stop'
+    | 'cliFile'
+    | 'stdin'
+    | 'stdoutIsTTY'
+  >
 >;
 
 /** Runs the CLI in-process with its own folder, environment and streams. */

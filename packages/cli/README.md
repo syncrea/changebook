@@ -10,7 +10,8 @@ writes the story (`walkthrough.md`) and the summary.
 From npm (Node 24): `npm i -g @syncrea/changebook`, or every command as `npx -y @syncrea/changebook <command>`. The
 npm package also holds the server and the web: `changebook serve` runs them on `http://127.0.0.1:4380` with the data
 in `$XDG_DATA_HOME/changebook` (`--port`, `--host`, `--data`; `CHANGEBOOK_DATA`), makes a passphrase on its first
-start (`<data>/passphrase`, 0600, never printed) and records its address in `<data>/server.json`.
+start (`<data>/passphrase`, 0600, never printed) and records its address in `<data>/server.json`. In a terminal it
+prints a login link (one use, within 10 minutes) and takes keys: `l` a new link, `o` the browser logged in, `q` stop.
 `changebook open [<id>]` opens the web logged in with a one-time link (`--print` prints the page's URL).
 
 The same CLI ships inside the `changebook` Claude Code plugin as `plugin/bin/changebook` (byte for byte the npm
@@ -28,10 +29,12 @@ elsewhere, set:
 | ----------------------- | ---------------------------------------------------------------------------------------- |
 | `CHANGEBOOK_URL`        | The server, e.g. `https://changebook.example.org`                                        |
 | `CHANGEBOOK_PASSPHRASE` | Exchanged once for a token named `<user>@<host>`, stored in `~/.config/changebook/` 0600 |
-| `CHANGEBOOK_TOKEN`      | A token to use instead of everything else (CI)                                           |
+| `CHANGEBOOK_TOKEN`      | A token to use instead of everything else (`changebook token --name <agent>`, CI)        |
 | `CHANGEBOOK_AUTHOR`     | The bundle's author (default: the token's name)                                          |
 
-Or `changebook login --server <url>` asks the passphrase (hidden) and stores a token; `logout` revokes it.
+Or `changebook login --server <url>` asks the passphrase (hidden) and stores a token; `logout` revokes it. For an
+agent elsewhere (a container, another machine), `changebook token --name <agent>` makes a token that is not stored
+here and prints `CHANGEBOOK_URL=…` and `CHANGEBOOK_TOKEN=…` for it; `token list` and `token revoke <name-or-id>`.
 
 ## The flow
 
@@ -59,25 +62,26 @@ changebook status merged                   # after merging the branch
 
 ## Commands
 
-| Command                                                                          | What                                                                                           |
-| -------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| `init [<id>] [--base <ref>] [--openspec <change>] [--author <text>] [--plan]`    | Starts `.changebook/<id>/` (kept out of git through `.git/info/exclude`); a plan with `--plan` |
-| `phase [plan\|build]`                                                            | Prints the phase, or sets what the next version is (no server)                                 |
-| `add-patch [--base <ref>] [--head <ref>]`                                        | Rewrites `changes.patch`, `files/` and the file list from `base..head`                         |
-| `add-openspec <change>`                                                          | Copies the OpenSpec change (or its newest archived copy)                                       |
-| `refs [patch\|code\|spec\|openspec\|walk] [--file <path>] [--old] [--json]`      | Every linkable target with its reference                                                       |
-| `refs code --file <path> [--match <text>]`                                       | Every line of any file at the bundle's head, touched or not                                    |
-| `check [--json]`                                                                 | The format's checks and Mermaid's parser; a summary line                                       |
-| `pack [--out <file>]`                                                            | Checks, then writes `<id>-v<version>.tar.gz`                                                   |
-| `publish [--note <text> \| --note-file <file>] [--draft] [--json]`               | The next version with its answers; refused when the server is ahead                            |
-| `pull [<id>] [--version <n>] [--force]`                                          | Unpacks a published version (not over unpublished work without `--force`)                      |
-| `comments [--state open\|resolved\|all] [--version <n>] [--json] [--wait [<s>]]` | The threads where they sit, or the next review                                                 |
-| `address <thread> [<reply>] [--reply-file <file>]`                               | Answers a thread with the next publish                                                         |
-| `reply <thread> <text>`, `resolve <thread> [--reply <text>]`, `reopen …`         | Acts on a thread at once                                                                       |
-| `status <draft\|in-review\|merged\|closed>`                                      | Sets the change's status                                                                       |
-| `open [<id>] [--print]`                                                          | Opens the web logged in (a one-time link), on the change or the list; `--print` prints the URL |
-| `serve [--port <n>] [--host <addr>] [--data <dir>]`                              | The server and the web on this machine (npm package only)                                      |
-| `login`, `logout`, `self-update`                                                 | Credentials and updates                                                                        |
+| Command                                                                             | What                                                                                           |
+| ----------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `init [<id>] [--base <ref>] [--openspec <change>] [--author <text>] [--plan]`       | Starts `.changebook/<id>/` (kept out of git through `.git/info/exclude`); a plan with `--plan` |
+| `phase [plan\|build]`                                                               | Prints the phase, or sets what the next version is (no server)                                 |
+| `add-patch [--base <ref>] [--head <ref>]`                                           | Rewrites `changes.patch`, `files/` and the file list from `base..head`                         |
+| `add-openspec <change>`                                                             | Copies the OpenSpec change (or its newest archived copy)                                       |
+| `refs [patch\|code\|spec\|openspec\|walk] [--file <path>] [--old] [--json]`         | Every linkable target with its reference                                                       |
+| `refs code --file <path> [--match <text>]`                                          | Every line of any file at the bundle's head, touched or not                                    |
+| `check [--json]`                                                                    | The format's checks and Mermaid's parser; a summary line                                       |
+| `pack [--out <file>]`                                                               | Checks, then writes `<id>-v<version>.tar.gz`                                                   |
+| `publish [--note <text> \| --note-file <file>] [--draft] [--json]`                  | The next version with its answers; refused when the server is ahead                            |
+| `pull [<id>] [--version <n>] [--force]`                                             | Unpacks a published version (not over unpublished work without `--force`)                      |
+| `comments [--state open\|resolved\|all] [--version <n>] [--json] [--wait [<s>]]`    | The threads where they sit, or the next review                                                 |
+| `address <thread> [<reply>] [--reply-file <file>]`                                  | Answers a thread with the next publish                                                         |
+| `reply <thread> <text>`, `resolve <thread> [--reply <text>]`, `reopen …`            | Acts on a thread at once                                                                       |
+| `status <draft\|in-review\|merged\|closed>`                                         | Sets the change's status                                                                       |
+| `open [<id>] [--print]`                                                             | Opens the web logged in (a one-time link), on the change or the list; `--print` prints the URL |
+| `serve [--port <n>] [--host <addr>] [--data <dir>]`                                 | The server and the web on this machine (npm package only)                                      |
+| `token --name <agent> [--json]`, `token list [--json]`, `token revoke <name-or-id>` | Tokens for agents elsewhere: made (printed once), listed, revoked                              |
+| `login`, `logout`, `self-update`                                                    | Credentials and updates                                                                        |
 
 `check`, `publish`, `pack` and `add-patch` first bring `files/context/` in line with the `code:` references: every
 referenced file the patch does not touch is copied from git at the bundle's head (text up to 2 MiB), every other

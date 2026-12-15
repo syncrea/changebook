@@ -9,6 +9,7 @@ import {
 } from 'node:fs';
 import { createServer } from 'node:net';
 import { join } from 'node:path';
+import { PassThrough } from 'node:stream';
 
 import { apiPaths } from '@changebook/format/contract';
 
@@ -16,6 +17,7 @@ import { API_SERVER, freePort } from '../testing/api-server.spec-support.js';
 import {
   exampleRepository,
   finishBundle,
+  type ContextExtras,
   type Repository,
   type Run,
 } from '../testing/repo.spec-support.js';
@@ -55,10 +57,16 @@ const health = async (url: string): Promise<boolean> => {
 const serve = async (
   port: number,
   extra: readonly string[] = [],
+  context: ContextExtras = {},
 ): Promise<Serving> => {
   const controller = new AbortController();
   const running = repo.run(['serve', '--port', String(port), ...extra], {
-    context: { serverModule: API_SERVER, webDir: web, stop: controller.signal },
+    context: {
+      serverModule: API_SERVER,
+      webDir: web,
+      stop: controller.signal,
+      ...context,
+    },
   });
   const url = `http://127.0.0.1:${port}`;
   const until = Date.now() + 15_000;
@@ -140,7 +148,12 @@ describe('changebook serve on this machine', () => {
     const stopped = await first.stop();
     expect(stopped.code).toBe(0);
     expect(stopped.stdout).toContain(first.url);
-    expect(stopped.stdout).toContain('changebook open');
+    // No terminal: no login link (a credential never goes into a log), no keys; the hints of before.
+    expect(stopped.stdout).toContain('open it with: changebook open');
+    expect(stopped.stdout).toContain('stop with Ctrl+C');
+    expect(stopped.stdout).toContain('changebook token --name <agent>');
+    expect(stopped.stdout + stopped.stderr).not.toContain('code=');
+    expect(stopped.stdout).not.toContain('keys:');
     const said = [published, list.run, change.run, stopped]
       .map((r) => r.stdout + r.stderr)
       .join('');
@@ -194,5 +207,114 @@ describe('changebook serve on this machine', () => {
     });
     expect(missing.code).toBe(2);
     expect(missing.stderr).toContain('npm i -g @syncrea/changebook');
+  });
+});
+
+/** A terminal on stdin: keys can be typed into it, and it records its raw mode and whether it was paused. */
+const terminal = () => {
+  const input = new PassThrough();
+  const modes: boolean[] = [];
+  return {
+    stdin: Object.assign(input, {
+      isTTY: true,
+      setRawMode: (mode: boolean) => modes.push(mode),
+    }),
+    modes,
+    type: (keys: string) => input.write(keys),
+  };
+};
+
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+describe('changebook serve in a terminal', () => {
+  it('prints a one-time login link and takes l, o and q, restoring the terminal', async () => {
+    const port = await freePort();
+    const keys = terminal();
+    const opened: string[] = [];
+    const running = await serve(port, [], {
+      stdin: keys.stdin,
+      stdoutIsTTY: true,
+      openBrowser: (url) => {
+        opened.push(url);
+        return Promise.resolve(true);
+      },
+    });
+    keys.type('l');
+    keys.type('o');
+    await pause(100);
+    keys.type('q');
+    const run = await running.stop();
+    expect(run.code, run.stderr).toBe(0);
+    expect(keys.modes).toEqual([true, false]);
+    expect(keys.stdin.isPaused()).toBe(true);
+    expect(await health(running.url)).toBe(false);
+
+    const links = [
+      ...run.stdout.matchAll(/^log in \(once, within 10 minutes\): (\S+)$/gm),
+    ].map((m) => m[1] ?? '');
+    // The start-up link and the one of `l`, each with its own code; `o` opened a third.
+    expect(links).toHaveLength(2);
+    expect(opened).toHaveLength(1);
+    const codes = [...links, ...opened].map(
+      (link) => new URL(link).searchParams.get('code') ?? '',
+    );
+    expect(new Set(codes).size).toBe(3);
+    expect(new URL(links[0] ?? '').origin).toBe(running.url);
+    expect(run.stdout).toContain(`opened ${running.url} in the browser`);
+    expect(run.stdout).toContain(
+      'keys: l a new login link, o open the browser logged in, q stop',
+    );
+    expect(run.stdout).toContain('serve with --host');
+    expect(run.stdout).toContain('changebook token --name <agent>');
+    expect(run.stdout).not.toContain('changebook open');
+  });
+
+  it('logs a browser in once with a code of its own, and stops on Ctrl+C', async () => {
+    const port = await freePort();
+    const keys = terminal();
+    const opened: string[] = [];
+    const running = await serve(port, [], {
+      stdin: keys.stdin,
+      stdoutIsTTY: true,
+      openBrowser: (url) => {
+        opened.push(url);
+        return Promise.resolve(true);
+      },
+    });
+    keys.type('o');
+    await pause(100);
+    const code = new URL(opened[0] ?? '').searchParams.get('code') ?? '';
+    expect(code).toMatch(/^cbl_/);
+    expect((await exchange(running.url, code)).status).toBe(204);
+    expect((await exchange(running.url, code)).status).toBe(401);
+    keys.type('\u0003');
+    const run = await running.stop();
+    expect(run.code, run.stderr).toBe(0);
+    expect(keys.modes).toEqual([true, false]);
+  });
+
+  it('prints no link when stdout is no terminal, and its keys print none either', async () => {
+    const port = await freePort();
+    const keys = terminal();
+    const opened: string[] = [];
+    const running = await serve(port, [], {
+      stdin: keys.stdin,
+      stdoutIsTTY: false,
+      openBrowser: (url) => {
+        opened.push(url);
+        return Promise.resolve(false);
+      },
+    });
+    keys.type('l');
+    keys.type('o');
+    await pause(100);
+    keys.type('q');
+    const run = await running.stop();
+    expect(run.code, run.stderr).toBe(0);
+    expect(opened).toHaveLength(1);
+    expect(run.stdout + run.stderr).not.toContain('code=');
+    expect(run.stderr).toContain('no browser could be opened');
+    expect(run.stdout).toContain('open it with: changebook open');
+    expect(run.stdout).toContain('keys: o open the browser logged in, q stop');
   });
 });
