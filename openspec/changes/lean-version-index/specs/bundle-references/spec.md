@@ -27,7 +27,7 @@ count. Diff, hunk, run and `code:` targets SHALL NOT be stored with their text.
 
 #### Scenario: A large change stays small
 
-- **WHEN** a version touches 151 files with 11 000 added lines
+- **WHEN** a version touches 2 000 files of 100 changed lines each
 - **THEN** its stored index holds no diff line and no file content, and is less than a tenth of the size of `changes.patch`
 
 #### Scenario: The summary knows the diff's height
@@ -49,4 +49,4 @@ the parts of that one file.
 #### Scenario: A label without the diff
 
 - **WHEN** `patch:src/guard.ts#hunk-2` is located
-- **THEN** it resolves with its label, path and the lines of hunk 2, and no diff line was read
+- **THEN** it resolves with its path and a label that names the hunk's lines, and no diff line was read
