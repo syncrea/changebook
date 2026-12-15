@@ -76,12 +76,12 @@ not overlap.
 
 ## 4. cli: the served skeleton
 
-- [ ] 4.1 `commands/comments.ts` and `lib/places.ts` label places with `locateReference` over the served skeleton;
+- [x] 4.1 `commands/comments.ts` and `lib/places.ts` label places with `locateReference` over the served skeleton;
       `refs` and `check` use `{ index, parts }` from the folder. Verify: the CLI specs pass against the fake server
       serving skeletons.
-- [ ] 4.2 Against a server whose `/api/meta` names another index version, `changebook comments` says to update the
+- [x] 4.2 Against a server whose `/api/meta` names another index version, `changebook comments` says to update the
       plugin instead of a schema error. Verify: a CLI spec.
-- [ ] 4.3 `npx nx build cli` rebuilds `plugin/bin/changebook`. Verify: `src/build.spec.ts` and the bundled CLI's
+- [x] 4.3 `npx nx build cli` rebuilds `plugin/bin/changebook`. Verify: `src/build.spec.ts` and the bundled CLI's
       `check` on the examples.
 
 ## 5. web: summaries, a file cache, deferred bodies

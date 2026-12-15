@@ -36,12 +36,20 @@ export const limitsSchema = z.strictObject({
   pathBytes: z.number().int().positive(),
 });
 
-/** `GET /api/meta`: the server's version, the API version, the bundle formats it reads, its limits. */
+/**
+ * `GET /api/meta`: the server's version, the API version, the bundle formats it reads, its limits and the version
+ * of the indexes it serves.
+ */
 export const metaAnswerSchema = z.strictObject({
   serverVersion: z.string().min(1),
   apiVersion: z.number().int().positive(),
   formats: z.array(z.number().int().positive()).min(1),
   limits: limitsSchema,
+  /**
+   * The `indexVersion` of the indexes `versions/:n` answers (lean-version-index): absent from a server before it,
+   * which serves version 3.
+   */
+  indexVersion: z.number().int().positive().optional(),
 });
 export type MetaAnswer = z.infer<typeof metaAnswerSchema>;
 

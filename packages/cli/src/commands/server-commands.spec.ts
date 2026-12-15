@@ -2,6 +2,8 @@ import { readFileSync, rmSync, statSync } from 'node:fs';
 import { hostname, userInfo } from 'node:os';
 import { join } from 'node:path';
 
+import { INDEX_VERSION } from '@changebook/format';
+
 import pkg from '../../package.json' with { type: 'json' };
 import {
   startFakeServer,
@@ -331,6 +333,31 @@ describe('feedback', () => {
     expect(listed.stdout).toContain(
       'walkthrough step "Then the command line passes it on", paragraph 2',
     );
+  });
+
+  it('names the side to update when the server serves indexes of another version (lean-version-index)', async () => {
+    await publishV1();
+    server.comment('hello-name', {
+      version: 1,
+      target: 'walk:then-the-command-line-passes-it-on/2',
+      body: 'Clear.',
+    });
+    server.indexVersion = INDEX_VERSION + 1;
+    const newer = await run(['comments']);
+    expect(newer.code).toBe(1);
+    expect(newer.stderr).toContain(
+      `the server serves indexes of version ${INDEX_VERSION + 1}, this CLI reads ${INDEX_VERSION}: update the plugin: changebook self-update`,
+    );
+    expect(newer.stderr).not.toMatch(/unexpected body/);
+    server.indexVersion = undefined;
+    const older = await run(['comments']);
+    expect(older.code).toBe(1);
+    expect(older.stderr).toContain(
+      `the server serves indexes older than version ${INDEX_VERSION}, this CLI reads ${INDEX_VERSION}: update the server`,
+    );
+    expect(
+      server.requests.filter((r) => /\/versions\/\d+$/.test(r.path)),
+    ).toEqual([]);
   });
 
   it('shows a decision on an open question with its question, options and pick, and as JSON', async () => {

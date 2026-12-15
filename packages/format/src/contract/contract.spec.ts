@@ -1,6 +1,7 @@
 import type { z } from 'zod';
 
 import { indexBundle } from '../index/build.js';
+import { INDEX_VERSION } from '../index/types.js';
 import { LIMITS } from '../limits.js';
 import { planBundle } from '../testing/build-bundle.js';
 import { loadExample, text } from '../testing/examples.js';
@@ -319,6 +320,23 @@ describe('the API contract', () => {
       limits: older,
     });
     expect(meta.limits.contextFiles).toBe(LIMITS.contextFiles);
+  });
+
+  it('reads the index version of a server, and a server that predates it without one', () => {
+    const meta = {
+      serverVersion: '0.5.0',
+      apiVersion: 1,
+      formats: [1, 2],
+      limits: LIMITS,
+    };
+    expect(metaAnswerSchema.parse(meta).indexVersion).toBeUndefined();
+    expect(
+      metaAnswerSchema.parse({ ...meta, indexVersion: INDEX_VERSION })
+        .indexVersion,
+    ).toBe(INDEX_VERSION);
+    expect(
+      metaAnswerSchema.safeParse({ ...meta, indexVersion: 0 }).success,
+    ).toBe(false);
   });
 
   it.each([

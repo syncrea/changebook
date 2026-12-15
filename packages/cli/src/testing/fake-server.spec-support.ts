@@ -13,6 +13,8 @@ import type { AddressInfo } from 'node:net';
 import {
   checkBundle,
   indexBundle,
+  INDEX_VERSION,
+  readTarget,
   FORMATS,
   LIMITS,
   passes,
@@ -75,6 +77,8 @@ export interface FakeServer {
   apiVersion: number;
   /** The bundle formats `GET /api/meta` announces (default: every format this build reads). */
   formats: readonly number[];
+  /** The index version `GET /api/meta` names (default: this build's); `undefined` for a server that names none. */
+  indexVersion: number | undefined;
   /** Answers the next publish with a version conflict. */
   conflictOnce: boolean;
   /** Answers this many of the next reads of the reviews with 503, as a proxy does while the server restarts. */
@@ -198,6 +202,7 @@ export const startFakeServer = async (
     passphrase,
     apiVersion: API_VERSION,
     formats: [...FORMATS] as readonly number[],
+    indexVersion: INDEX_VERSION as number | undefined,
     conflictOnce: false,
     reviewOutages: 0,
   };
@@ -386,6 +391,9 @@ export const startFakeServer = async (
         apiVersion: fake.apiVersion,
         formats: fake.formats,
         limits: LIMITS,
+        ...(fake.indexVersion === undefined
+          ? {}
+          : { indexVersion: fake.indexVersion }),
       });
     const bearer = (req.headers.authorization ?? '').replace(/^Bearer /, '');
     const caller = tokens.get(bearer);
@@ -426,7 +434,7 @@ export const startFakeServer = async (
       }
       return json(res, 200, {
         bundle: version.bundle,
-        index: indexBundle(version.files),
+        index: indexBundle(version.files).index,
         meta: {
           publishedAt: version.publishedAt,
           sha256: '0'.repeat(64),
@@ -530,9 +538,9 @@ export const startFakeServer = async (
     ): Thread => {
       const bundle = stored(id);
       const files = (bundle.versions[input.version - 1] as StoredVersion).files;
-      const target = indexBundle(files).targets.find(
-        (t) => t.ref === input.target,
-      );
+      const { index, parts } = indexBundle(files);
+      const read = readTarget(index, parts, input.target);
+      const target = read.ok ? read.value : undefined;
       const snapshot = target?.text ?? '';
       const options = target?.options;
       const picked = options?.find((o) => o.id === input.choice?.option);

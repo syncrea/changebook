@@ -9,7 +9,7 @@ import {
   versionsToIndex,
 } from './places.js';
 
-const index = indexBundle(loadExample('hello-bundle'));
+const { index } = indexBundle(loadExample('hello-bundle'));
 
 const thread = (
   anchorTarget: string,

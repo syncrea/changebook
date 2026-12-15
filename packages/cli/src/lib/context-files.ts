@@ -86,9 +86,9 @@ export const syncContext = async (
   );
   if (head === undefined || record['format'] === 1)
     return { head: head ?? '', files: [], problems: new Map() };
-  const index = indexBundle(files);
+  const { index } = indexBundle(files);
   const touched = new Set(
-    index.patch.flatMap((file) =>
+    index.files.flatMap((file) =>
       file.oldPath === undefined ? [file.path] : [file.path, file.oldPath],
     ),
   );
