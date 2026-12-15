@@ -1,4 +1,4 @@
-import { FORMATS } from '@changebook/format';
+import { FORMATS, INDEX_VERSION } from '@changebook/format';
 import {
   API_VERSION,
   apiErrorSchema,
@@ -21,6 +21,7 @@ describe('the server', () => {
     expect(meta).toMatchObject({
       apiVersion: API_VERSION,
       formats: [...FORMATS],
+      indexVersion: INDEX_VERSION,
     });
     expect(meta.formats).toEqual([1, 2]);
     expect(meta.limits.archiveBytes).toBe(1024 * 1024);
