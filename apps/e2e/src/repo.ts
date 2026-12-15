@@ -13,7 +13,7 @@ import { dirname, join } from 'node:path';
 import { PASSPHRASE, ROOT } from './server.js';
 
 const EXAMPLES = join(ROOT, 'examples');
-const CLI = join(ROOT, 'plugin', 'bin', 'changebook');
+export const CLI = join(ROOT, 'plugin', 'bin', 'changebook');
 const GREET = 'src/greet.ts';
 
 /** What the CLI printed, and how it ended. */
@@ -69,6 +69,58 @@ export interface RepoOptions {
   readonly env?: Readonly<Record<string, string | undefined>>;
 }
 
+/**
+ * The environment of an agent whose folders are under `root`: its own home and config folder, a fixed git
+ * identity, and the server's URL and passphrase.
+ */
+export const agentEnv = (
+  root: string,
+  serverUrl: string,
+  extra: Readonly<Record<string, string | undefined>> = {},
+): Record<string, string | undefined> => ({
+  PATH: process.env['PATH'] ?? '',
+  HOME: join(root, 'home'),
+  XDG_CONFIG_HOME: join(root, 'config'),
+  GIT_AUTHOR_NAME: 'Example',
+  GIT_AUTHOR_EMAIL: 'example@example.org',
+  GIT_COMMITTER_NAME: 'Example',
+  GIT_COMMITTER_EMAIL: 'example@example.org',
+  GIT_CONFIG_GLOBAL: '/dev/null',
+  GIT_CONFIG_NOSYSTEM: '1',
+  CHANGEBOOK_URL: serverUrl,
+  CHANGEBOOK_PASSPHRASE: PASSPHRASE,
+  CHANGEBOOK_AUTHOR: 'claude (e2e)',
+  ...extra,
+});
+
+/** Runs `node <cli> <args>` in `dir`; fails on a non-zero exit unless `allowFail`. */
+export const runCli = (
+  cli: string,
+  dir: string,
+  env: Readonly<Record<string, string | undefined>>,
+  args: readonly string[],
+  allowFail = false,
+): Promise<CliRun> =>
+  new Promise((resolve, reject) => {
+    execFile(
+      process.execPath,
+      [cli, ...args],
+      { cwd: dir, env, encoding: 'utf8', timeout: 180_000 },
+      (error, stdout, stderr) => {
+        const code =
+          error === null ? 0 : typeof error.code === 'number' ? error.code : 1;
+        const run = { code, stdout, stderr };
+        if (code !== 0 && !allowFail)
+          reject(
+            new Error(
+              `changebook ${args.join(' ')} exited ${code}:\n${stdout}\n${stderr}`,
+            ),
+          );
+        else resolve(run);
+      },
+    );
+  });
+
 export const makeRepo = (
   serverUrl: string,
   start: RepoStart = 'change',
@@ -77,21 +129,7 @@ export const makeRepo = (
   const root = mkdtempSync(join(tmpdir(), 'changebook-e2e-agent-'));
   const dir = join(root, 'hello');
   mkdirSync(dir);
-  const env = {
-    PATH: process.env['PATH'] ?? '',
-    HOME: join(root, 'home'),
-    XDG_CONFIG_HOME: join(root, 'config'),
-    GIT_AUTHOR_NAME: 'Example',
-    GIT_AUTHOR_EMAIL: 'example@example.org',
-    GIT_COMMITTER_NAME: 'Example',
-    GIT_COMMITTER_EMAIL: 'example@example.org',
-    GIT_CONFIG_GLOBAL: '/dev/null',
-    GIT_CONFIG_NOSYSTEM: '1',
-    CHANGEBOOK_URL: serverUrl,
-    CHANGEBOOK_PASSPHRASE: PASSPHRASE,
-    CHANGEBOOK_AUTHOR: 'claude (e2e)',
-    ...options.env,
-  };
+  const env = agentEnv(root, serverUrl, options.env);
   const home = join(root, 'home');
   mkdirSync(home);
   const git = (...args: string[]): string =>
@@ -125,30 +163,7 @@ export const makeRepo = (
     dir,
     home,
     bundle,
-    cli: (args, allowFail = false) =>
-      new Promise((resolve, reject) => {
-        execFile(
-          process.execPath,
-          [cli, ...args],
-          { cwd: dir, env, encoding: 'utf8', timeout: 180_000 },
-          (error, stdout, stderr) => {
-            const code =
-              error === null
-                ? 0
-                : typeof error.code === 'number'
-                  ? error.code
-                  : 1;
-            const run = { code, stdout, stderr };
-            if (code !== 0 && !allowFail)
-              reject(
-                new Error(
-                  `changebook ${args.join(' ')} exited ${code}:\n${stdout}\n${stderr}`,
-                ),
-              );
-            else resolve(run);
-          },
-        );
-      }),
+    cli: (args, allowFail = false) => runCli(cli, dir, env, args, allowFail),
     commitV2: () => {
       put(GREET, join(EXAMPLES, 'hello-bundle-v2', 'files', 'after', GREET));
       git('add', '--all');
