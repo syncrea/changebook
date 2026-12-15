@@ -473,6 +473,10 @@ const serialize = (fragment: DocumentFragment): string => {
   return holder.innerHTML;
 };
 
+/** DOMPurify answers `null` for input it cannot parse at all (3.5): that renders as nothing. */
+const orEmpty = (fragment: DocumentFragment | null): DocumentFragment =>
+  fragment ?? document.createDocumentFragment();
+
 /**
  * Renders Markdown to sanitized HTML: no raw HTML, no script, no event attributes; links only to references
  * (as chips with `data-ref`) and to `http(s)`/`mailto` (new tab, `noopener noreferrer`); images only `asset:`.
@@ -485,15 +489,17 @@ export const renderMarkdown = (
   const raw = options.inline
     ? markdown.parseInline(source, { async: false })
     : markdown.parse(source, { async: false });
-  const fragment = DOMPurify.sanitize(raw, {
-    ALLOWED_TAGS,
-    ALLOWED_ATTR,
-    ALLOWED_URI_REGEXP: ALLOWED_URI,
-    // Attributes that are no URL: DOMPurify would hold their values to the URL rule above.
-    ADD_URI_SAFE_ATTR: ['type', 'start', 'align'],
-    ALLOW_DATA_ATTR: false,
-    RETURN_DOM_FRAGMENT: true,
-  });
+  const fragment = orEmpty(
+    DOMPurify.sanitize(raw, {
+      ALLOWED_TAGS,
+      ALLOWED_ATTR,
+      ALLOWED_URI_REGEXP: ALLOWED_URI,
+      // Attributes that are no URL: DOMPurify would hold their values to the URL rule above.
+      ADD_URI_SAFE_ATTR: ['type', 'start', 'align'],
+      ALLOW_DATA_ATTR: false,
+      RETURN_DOM_FRAGMENT: true,
+    }),
+  );
   for (const image of Array.from(fragment.querySelectorAll('img')))
     finishImage(image, options);
   for (const input of Array.from(fragment.querySelectorAll('input')))
@@ -517,14 +523,16 @@ export const renderMarkdown = (
  * {@link trustSvg}.
  */
 export const sanitizeSvg = (svg: string): DocumentFragment =>
-  DOMPurify.sanitize(svg, {
-    USE_PROFILES: { svg: true, svgFilters: true },
-    ADD_TAGS: ['style'],
-    FORBID_TAGS: ['foreignObject', 'script', 'a', 'use', 'image'],
-    FORBID_ATTR: ['href', 'xlink:href'],
-    ALLOW_DATA_ATTR: false,
-    RETURN_DOM_FRAGMENT: true,
-  });
+  orEmpty(
+    DOMPurify.sanitize(svg, {
+      USE_PROFILES: { svg: true, svgFilters: true },
+      ADD_TAGS: ['style'],
+      FORBID_TAGS: ['foreignObject', 'script', 'a', 'use', 'image'],
+      FORBID_ATTR: ['href', 'xlink:href'],
+      ALLOW_DATA_ATTR: false,
+      RETURN_DOM_FRAGMENT: true,
+    }),
+  );
 
 /** Serializes a fragment from {@link sanitizeSvg} after the caller added its own attributes. */
 export const svgMarkup = (fragment: DocumentFragment): string =>

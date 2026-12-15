@@ -13,3 +13,5 @@ any setting. `changebook open` opens the web already logged in, through a one-ti
 VS Code, Cursor, Antigravity), the repository is its own marketplace, and `npx skills add syncrea/changebook --skill
 changebook` covers the others; the skill waits for a review in the best way each agent offers. `changebook
 self-update` updates the way the CLI was installed. `docs/agents.md` has the install lines.
+
+**Security updates.** zod 4.6.7 (memory exhaustion while validating oversized input) and DOMPurify 3.5.1.
