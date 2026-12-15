@@ -11,17 +11,31 @@ export { STEP_WORDS } from './checks/content.js';
 export * from './compare/compare.js';
 export * from './contract/index.js';
 export * from './files.js';
-export { backlinksOf, changedRuns, indexBundle } from './index/build.js';
+export { sha256Hex } from './hash.js';
+export {
+  backlinksOf,
+  changedRuns,
+  indexBundle,
+  summarizeFile,
+  versionSource,
+} from './index/build.js';
+export { diffAt, partsFromFiles, patchRanges } from './index/file-parts.js';
 export {
   bundleText,
   closest,
+  contentLines,
   CONTEXT_FOLDER,
   contentPath,
   contextPath,
   diffSide,
   diffText,
-  findPatchFile,
-  resolveReference,
+  fileTargetRefs,
+  findTouchedFile,
+  inDiff,
+  locateReference,
+  NO_PARTS,
+  readTarget,
+  targetsOf,
   type ResolveSource,
   type Unresolved,
 } from './index/resolve.js';

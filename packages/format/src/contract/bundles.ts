@@ -1,8 +1,9 @@
 import * as z from 'zod';
 
 import type { Comparison } from '../compare/compare.js';
-import { INDEX_VERSION, type BundleIndex } from '../index/types.js';
+import { INDEX_VERSION, type VersionIndex } from '../index/types.js';
 import { LIMITS } from '../limits.js';
+import type { PatchFile } from '../patch/parse.js';
 import { bundleJsonSchema } from '../schema/bundle.js';
 import { findingSchema } from '../schema/finding.js';
 import {
@@ -126,11 +127,15 @@ export type VersionMeta = z.infer<typeof versionMetaSchema>;
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null;
 
-/** The format's index as the API serves it: checked by its indexer version only (it is the format's own output). */
-export const bundleIndexSchema = z.custom<BundleIndex>(
+/**
+ * The format's skeleton index as the API serves it (lean-version-index D1): checked by its indexer version only
+ * (it is the format's own output).
+ */
+export const versionIndexSchema = z.custom<VersionIndex>(
   (value) =>
     isRecord(value) &&
     value['indexVersion'] === INDEX_VERSION &&
+    Array.isArray(value['files']) &&
     Array.isArray(value['targets']),
   { message: `an index of version ${INDEX_VERSION}` },
 );
@@ -138,10 +143,27 @@ export const bundleIndexSchema = z.custom<BundleIndex>(
 /** `GET /api/bundles/:id/versions/:n`. */
 export const versionAnswerSchema = z.strictObject({
   bundle: bundleJsonSchema,
-  index: bundleIndexSchema,
+  index: versionIndexSchema,
   meta: versionMetaSchema,
 });
 export type VersionAnswer = z.infer<typeof versionAnswerSchema>;
+
+/** One file's parsed diff as the API serves it (the format's own output, checked by shape only). */
+export const patchFileSchema = z.custom<PatchFile>(
+  (value) =>
+    isRecord(value) &&
+    typeof value['path'] === 'string' &&
+    typeof value['change'] === 'string' &&
+    Array.isArray(value['hunks']),
+  { message: 'a parsed diff of a file' },
+);
+
+/** `GET /api/bundles/:id/versions/:n/diff/<path>` (lean-version-index D3): one touched file's diff. */
+export const fileDiffAnswerSchema = z.strictObject({
+  path: z.string().min(1),
+  diff: patchFileSchema,
+});
+export type FileDiffAnswer = z.infer<typeof fileDiffAnswerSchema>;
 
 /** `GET /api/bundles/:id/compare?from=&to=`. */
 export const compareQuerySchema = z.strictObject({

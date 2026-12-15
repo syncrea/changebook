@@ -201,3 +201,68 @@ export const planBundle = (
     extra: { 'openspec/design.md': PLAN_DESIGN, ...spec.extra },
     json: { openspec: 'add-name', ...spec.json },
   });
+
+/** What {@link largeBundle} makes. */
+export interface LargeBundleSpec {
+  /** The number of touched files. */
+  readonly files: number;
+  /** The lines of each file. */
+  readonly lines: number;
+  readonly version?: number;
+  /** `added` (the default): new files of `lines` lines; `modified`: every tenth line of each file changes. */
+  readonly change?: 'added' | 'modified';
+  /** Changes the content of some files in this version (a later version of the same change). */
+  readonly edit?: (path: string, content: string) => string;
+}
+
+/** The path of the i-th file of {@link largeBundle} (from 0). */
+export const largeBundlePath = (i: number): string =>
+  `src/module-${String(i).padStart(4, '0')}.ts`;
+
+const codeLine = (file: number, line: number, variant = ''): string =>
+  `export const value${line}${variant} = compute(${line}, 'module ${file}');\n`;
+
+/**
+ * A large valid bundle made in memory (lean-version-index): `files` touched TypeScript files of `lines` lines of
+ * code each, and a walkthrough that refers to the first and the last. For specs of what must hold up at the
+ * limits (the size of the skeleton, reading and placing by file).
+ */
+export const largeBundle = (spec: LargeBundleSpec): BundleFiles => {
+  const files: Record<string, FileChange> = {};
+  for (let i = 0; i < spec.files; i++) {
+    const path = largeBundlePath(i);
+    const lines = Array.from({ length: spec.lines }, (_, j) => j + 1);
+    const before = lines.map((j) => codeLine(i, j)).join('');
+    const after = lines
+      .map((j) => codeLine(i, j, j % 10 === 0 ? 'Changed' : ''))
+      .join('');
+    const final = spec.change === 'modified' ? after : before;
+    files[path] = {
+      ...(spec.change === 'modified' ? { before } : {}),
+      after: spec.edit === undefined ? final : spec.edit(path, final),
+    };
+  }
+  const first = largeBundlePath(0);
+  const last = largeBundlePath(spec.files - 1);
+  return buildBundle({
+    id: 'a-large-change',
+    ...(spec.version === undefined ? {} : { version: spec.version }),
+    files,
+    walkthrough: [
+      '# A large change',
+      '',
+      `It touches ${spec.files} files.`,
+      '',
+      '## The first and the last',
+      '',
+      `[The first](patch:${first}) and [the last](code:${last}#L1).`,
+      '',
+      '```mermaid',
+      'flowchart LR',
+      '  first[the first] --> last[the last]',
+      `  click first "code:${first}#L1"`,
+      '```',
+      '',
+    ].join('\n'),
+  });
+};

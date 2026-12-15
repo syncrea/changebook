@@ -130,7 +130,9 @@ walkthrough line. The format itself stays free of Mermaid.
 `{ version, target, quote?: { exact, prefix, suffix }, snapshot, options? }`: the version the comment was made on, a
 reference (or `bundle`), selected text with up to 32 characters around it, the target's text then and, for a
 decision, its options then (taken by the server with `anchorPartsOf`; `snapshotOf` answers the text alone).
-`placeAnchor(anchor, from, to)` answers `same`, `moved` (with the new target), `changed` or `outdated`; a list item
+`placeAnchor(anchor, from, to)` answers `same`, `moved` (with the new target), `changed` or `outdated`. It reads the
+parts of at most one file of `to`, the one `placementFiles(target, from, to)` names (none for targets that are not
+files, none of `from`); the caller loads it first, and placing without it throws. A list item
 is placed by its parent, then an item of equal text (nearest first, else elsewhere in the same document or step),
 then the most similar item (word similarity at least 0.6) or the same path as `changed`. A walkthrough step, block or
 node first finds its step: the same slug, else the step whose heading is most similar (at least 0.6), else the step
@@ -139,6 +141,37 @@ kind (`changed`), the same number (`changed`), equal text in any step (`moved`).
 into its context copy or, once the file is touched, into its after-content. A quote that is gone, or
 options that differ, turn `same` and `moved` into `changed`. A pick of a decision is a comment with
 `choice: { option }` (the thread answers `choice: { option, label }`).
+
+## The index
+
+`indexBundle(files)` answers `{ index, parts }` (lean-version-index D1, D2). `index` is a **skeleton**
+(`VersionIndex`, `INDEX_VERSION` 4), the plain data the server stores and serves: `bundle`, `walkthrough`,
+`openspec`, `context`, `assets`, the references made (`refs`) and the back-links, the targets that are not files
+(steps, blocks, nodes, items, specs, requirements, scenarios, documents, sections, tasks, assets, `bundle`) with
+their text and options, and
+
+- `files`: per touched file a `FileSummary`: `path`, `oldPath`, `change`, `binary`, `omitted`, `added`, `deleted`,
+  `hunks` (`header`, `oldStart`, `oldLines`, `newStart`, `newLines`, `rows`), `runs` (`changedRuns`), `rows` (the
+  lines the whole diff shows), `lines` (`{ old?, new? }`: line counts of the bundled contents), `hash` (SHA-256 hex
+  of the final content: the after-content, a deleted file's before-content; binary files have none), `patch`
+  (`{ start, end, line }`: its `diff --git` section as byte offsets into the UTF-8 bytes of `changes.patch`, and the
+  line it starts on); `index` and `newMode` only when there is no hash (compare's fallback);
+- `contextFiles`: per context file its `path` and `lines`.
+
+No diff line and no file content is stored: the skeleton grows with the number of files, not with their text.
+`parts` is a `FileParts` source, `(path) => { diff?, contents?: { old?, new? } } | undefined` (a context file's
+content as `new`), here over the file map (`partsFromFiles`). The server reads one file's diff by its range
+(`diffAt(changesPatch, summary.patch)`) and its contents from `files/`; the web caches what it loads.
+
+- `locateReference(index, ref)` answers from the skeleton alone: kind, label, path, lines, options, or why the
+  reference does not resolve, with suggestions. It reads no file.
+- `readTarget(index, parts, ref)` adds the text; for a diff, hunk, run or `code:` target it reads that one file's
+  parts, and answers `not-loaded` when they are missing (never a wrong text). `NO_PARTS` reads targets that are
+  not files.
+- `targetsOf(index)` lists every target, deriving the file targets (without text) from the summaries;
+  `backlinksOf(index, ref)` reads hunk ranges and runs from them. `versionSource({ index, parts })` is the
+  `VersionSource` (`VersionIndex & { parts }`) that `snapshotOf`, `anchorPartsOf`, `placeAnchor` and
+  `compareVersions` take.
 
 ## Limits
 
@@ -151,13 +184,18 @@ Archive 25 MiB compressed, 100 MiB unpacked, 5 000 entries; 2 000 touched files;
 - `@changebook/format` (browser-safe): `readBundleJson`, the schemas (`bundleJsonSchema`, `findingSchema`,
   `anchorSchema`), `parseReference` / `formatReference` / `classifyLink`, `slug` / `uniqueSlugs`, `parsePatch` /
   `applyHunks`, `parseWalkthrough` / `parseDiagram`, `parseOpenSpecDoc` / `parseDeltaSpec` / `parseTasks`,
-  `indexBundle` (targets, references made, back-links, `context`) / `resolveReference` / `backlinksOf` /
-  `contextPath`, `checkBundle`, `checkDiagrams` / `DiagramParser`, `phaseOf` / `phaseSchema`,
-  `listItems` / `optionList` / `flatItems` / `itemAt`, `snapshotOf` / `anchorPartsOf` / `placeAnchor` / `quoteOf`, `compareVersions`, `LIMITS`, `Result`, and the API contract.
-- `@changebook/format/contract`: the API's bodies, answers, errors and events as zod schemas, `apiPaths`.
+  `indexBundle` (`{ index, parts }`) / `locateReference` / `readTarget` / `targetsOf` / `backlinksOf` /
+  `versionSource` / `partsFromFiles` / `diffAt` / `contextPath`, `sha256Hex`, `checkBundle`, `checkDiagrams` / `DiagramParser`, `phaseOf` / `phaseSchema`,
+  `listItems` / `optionList` / `flatItems` / `itemAt`, `snapshotOf` / `anchorPartsOf` / `placeAnchor` / `placementFiles` / `quoteOf`, `compareVersions` (status
+  from the hashes; reads the contents of only the files whose hashes differ), `LIMITS`, `Result`, and the API
+  contract.
+- `@changebook/format/contract`: the API's bodies, answers, errors and events as zod schemas (`versionAnswerSchema`
+  carries the skeleton; `fileDiffAnswerSchema` is `{ path, diff }`), `apiPaths` (`versionDiff(id, n, path)`:
+  `GET /api/bundles/:id/versions/:n/diff/<path>`).
 - `@changebook/format/archive` (Node): `packBundle`, `readArchive`, `readBundleFolder`, `writeBundleFolder`.
 - `@changebook/format/testing` (Node, specs only): `loadExample`, `buildBundle` (format 2; `phase`, `context`),
-  `planBundle` (a plan with a context file that checks clean), `withFiles`, `withBundleJson`, `ITEM_FIXTURE`; `@changebook/format/testing/items` (browser-safe): `ITEM_FIXTURE` alone.
+  `planBundle` (a plan with a context file that checks clean), `largeBundle` (n files of m lines, in memory),
+  `withFiles`, `withBundleJson`, `ITEM_FIXTURE`; `@changebook/format/testing/items` (browser-safe): `ITEM_FIXTURE` alone.
 
 `scripts/make-example.mjs` remakes the examples from a throwaway git repository, `scripts/make-patch-fixtures.mjs`
 the patch parser's fixture (`packages/format/fixtures/patch`).

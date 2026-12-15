@@ -1,6 +1,6 @@
 import { textOf, type BundleFiles } from '../files.js';
 import { indexBundle } from '../index/build.js';
-import type { BundleIndex } from '../index/types.js';
+import type { VersionIndex } from '../index/types.js';
 import { LIMITS, type Limits } from '../limits.js';
 import { parsePatch } from '../patch/parse.js';
 import { readBundleJson } from '../schema/bundle.js';
@@ -22,8 +22,8 @@ import { checkLayout } from './layout.js';
 export interface CheckOptions {
   /** The limits to check against; the defaults when not given. */
   readonly limits?: Limits;
-  /** The bundle's index, when the caller has it already. */
-  readonly index?: BundleIndex;
+  /** The bundle's index (its skeleton), when the caller has it already. */
+  readonly index?: VersionIndex;
 }
 
 const checkOpenSpecPresence = (
@@ -77,7 +77,7 @@ export const checkBundle = (
     if (bundle.error.code === 'unknown-format')
       return [findings.at(-1) as Finding];
   }
-  const index = options.index ?? indexBundle(files);
+  const index = options.index ?? indexBundle(files).index;
   if (bundle?.ok === true) {
     const patchBytes = files.get('changes.patch');
     findings.push(

@@ -8,7 +8,7 @@ const bundleWith = (diagram: string) =>
       files: { 'src/a.ts': { before: 'a\n', after: 'b\n' } },
       walkthrough: `# T\n\n## Publish\n\nText [a](patch:src/a.ts).\n\n\`\`\`mermaid\n${diagram}\n\`\`\`\n`,
     }),
-  );
+  ).index;
 
 /** A parser that records what it was given and fails on a line ending in an arrow. */
 const fakeParser = (): { parse: DiagramParser; seen: string[] } => {

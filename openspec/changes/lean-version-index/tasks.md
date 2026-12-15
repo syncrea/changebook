@@ -34,25 +34,25 @@ not overlap.
 
 ## 2. format: skeleton, locate and read, placement and compare over parts
 
-- [ ] 2.1 `index/types.ts`: `VersionIndex` (`INDEX_VERSION` 4) with `files: FileSummary[]` and
+- [x] 2.1 `index/types.ts`: `VersionIndex` (`INDEX_VERSION` 4) with `files: FileSummary[]` and
       `contextFiles`, non-file targets only; `FileParts`. `index/build.ts`: `indexBundle` answers
       `{ index, parts }`, the summaries (hunks with rows, runs, rows, line counts, SHA-256 of the final content, byte
       range of each `diff --git` section). Verify: build specs over the examples and the patch fixtures, each summary
       equal to one derived from a full parse, and `changes.patch` sliced at every range parses to the same file.
-- [ ] 2.2 `index/resolve.ts`: `locateReference` from the skeleton; `textOf` over `FileParts`, `not-loaded` when a
+- [x] 2.2 `index/resolve.ts`: `locateReference` from the skeleton; `textOf` over `FileParts`, `not-loaded` when a
       file is missing; `targetsOf(index)` for listing. Verify: the existing resolve specs run against `locate` (same
       reasons and suggestions) and `textOf` (same texts), and a `not-loaded` spec.
-- [ ] 2.3 `backlinksOf` and the back-links of the build read hunk ranges and runs from the summaries. Verify: the
+- [x] 2.3 `backlinksOf` and the back-links of the build read hunk ranges and runs from the summaries. Verify: the
       back-link specs, including "Back-links of a diff line", pass unchanged.
-- [ ] 2.4 `anchors/anchor.ts`: `PlaceSource = VersionIndex & { parts }`; `followFile` from the summaries;
+- [x] 2.4 `anchors/anchor.ts`: `PlaceSource = VersionIndex & { parts }`; `followFile` from the summaries;
       `placeFile` and `placeLines` read through `textOf`; a helper answers which files a step needs (D4). Verify: the
       anchor specs pass, and a spec shows that placing a walkthrough anchor reads no file.
-- [ ] 2.5 `compare/compare.ts`: status from the hashes, contents read only for files whose hashes differ (D5).
+- [x] 2.5 `compare/compare.ts`: status from the hashes, contents read only for files whose hashes differ (D5).
       Verify: the compare specs pass, and a spec with 200 files of which 3 differ counts 6 content reads.
-- [ ] 2.6 `checks/content.ts` and the other index readers move to `{ index, parts }`. `contract/bundles.ts`: the
+- [x] 2.6 `checks/content.ts` and the other index readers move to `{ index, parts }`. `contract/bundles.ts`: the
       version answer carries `VersionIndex`; a file diff answer `{ path, diff }`; the route in `apiPaths`. Verify:
       `npx nx test format`, `typecheck`, `lint`, `src/browser.spec.ts` green; `README.md` describes the skeleton.
-- [ ] 2.7 `testing/`: a helper that generates a large bundle (n files, m lines each) in memory. Verify: a spec indexes
+- [x] 2.7 `testing/`: a helper that generates a large bundle (n files, m lines each) in memory. Verify: a spec indexes
       2 000 files and checks that the stored skeleton is under a tenth of `changes.patch` ("A large change stays
       small").
 

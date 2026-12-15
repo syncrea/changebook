@@ -1,293 +1,33 @@
-import {
-  itemAt,
-  itemNumber,
-  type ListItem,
-  type Option,
-} from '../markdown/items.js';
-import type { PatchFile } from '../patch/parse.js';
+import { itemAt, itemNumber, type ListItem } from '../markdown/items.js';
 import {
   formatReference,
   parseTarget,
-  type LineRange,
   type Reference,
-  type Side,
 } from '../references/parse.js';
 import { err, ok, type Result } from '../result.js';
-import type { BundleIndex, Target } from './types.js';
+import { fileTargetRefs, resolveCode, resolvePatch } from './file-targets.js';
+import type { FileParts, Location, Target, VersionIndex } from './types.js';
+import {
+  closest,
+  unresolved,
+  withOptions,
+  type Found,
+  type ResolveSource,
+  type Unresolved,
+} from './unresolved.js';
 
-/** Why a reference does not resolve. */
-export interface Unresolved {
-  readonly code: 'bad-reference' | 'unresolved-reference';
-  readonly reason: string;
-  readonly suggestions?: readonly string[];
-}
-
-/** The index data resolution needs (a whole {@link BundleIndex} will do). */
-export type ResolveSource = Pick<
-  BundleIndex,
-  | 'bundle'
-  | 'patch'
-  | 'walkthrough'
-  | 'openspec'
-  | 'contents'
-  | 'context'
-  | 'assets'
->;
-
-const unresolved = (
-  reason: string,
-  suggestions?: readonly string[],
-): Result<never, Unresolved> =>
-  err({
-    code: 'unresolved-reference',
-    reason,
-    ...(suggestions === undefined || suggestions.length === 0
-      ? {}
-      : { suggestions }),
-  });
-
-const distance = (a: string, b: string): number => {
-  const row = Array.from({ length: b.length + 1 }, (_, i) => i);
-  for (let i = 1; i <= a.length; i++) {
-    let previous = row[0] ?? 0;
-    row[0] = i;
-    for (let j = 1; j <= b.length; j++) {
-      const current = row[j] ?? 0;
-      row[j] = Math.min(
-        current + 1,
-        (row[j - 1] ?? 0) + 1,
-        previous + (a[i - 1] === b[j - 1] ? 0 : 1),
-      );
-      previous = current;
-    }
-  }
-  return row[b.length] ?? 0;
-};
-
-/** The (up to three) names closest to a wanted one. */
-export const closest = (
-  wanted: string,
-  names: readonly string[],
-): readonly string[] =>
-  [...names]
-    .sort(
-      (a, b) => distance(wanted, a) - distance(wanted, b) || a.localeCompare(b),
-    )
-    .slice(0, 3);
-
-const withOptions = (
-  options: readonly Option[] | undefined,
-): { readonly options?: readonly Option[] } =>
-  options === undefined ? {} : { options };
-
-const span = (first: number, last: number): string =>
-  first === last ? `${first}` : `${first}–${last}`;
-
-const linesLabel = (
-  lines: LineRange,
-  path: string,
-  what: 'diff' | 'file',
-): string => {
-  const noun = lines.first === lines.last ? 'Line' : 'Lines';
-  const side =
-    lines.side === 'old'
-      ? what === 'diff'
-        ? ' (old side)'
-        : ' (before the change)'
-      : '';
-  return `${noun} ${span(lines.first, lines.last)} of ${path}${side}`;
-};
-
-const MARK = { context: ' ', add: '+', del: '-' } as const;
-
-/** The text of a diff's lines with their markers. */
-export const diffText = (file: PatchFile, hunks = file.hunks): string =>
-  hunks
-    .flatMap((hunk) => [
-      hunk.header,
-      ...hunk.lines.map((l) => `${MARK[l.kind]}${l.text}`),
-    ])
-    .join('\n');
-
-/** The touched file a path names: its path after the change, else its old path. */
-export const findPatchFile = (
-  source: ResolveSource,
-  path: string,
-): PatchFile | undefined =>
-  source.patch.find((f) => f.path === path) ??
-  source.patch.find((f) => f.oldPath === path);
-
-/** The lines of one side of a file's diff, by number. */
-export const diffSide = (
-  file: PatchFile,
-  side: Side,
-): ReadonlyMap<number, string> => {
-  const lines = new Map<number, string>();
-  for (const hunk of file.hunks)
-    for (const line of hunk.lines) {
-      const n = side === 'new' ? line.newLine : line.oldLine;
-      if (n !== undefined) lines.set(n, line.text);
-    }
-  return lines;
-};
-
-/** The bundle path of a touched file's content on one side, e.g. `files/after/src/a.ts`. */
-export const contentPath = (file: PatchFile, side: Side): string =>
-  side === 'new'
-    ? `files/after/${file.path}`
-    : `files/before/${file.oldPath ?? file.path}`;
-
-/** The folder of the files the story refers to that the patch does not touch (add-plan-phase D4). */
-export const CONTEXT_FOLDER = 'files/context/';
-
-/** The bundle path of a context file, e.g. `files/context/src/a.ts`. */
-export const contextPath = (path: string): string => `${CONTEXT_FOLDER}${path}`;
-
-const contentLines = (text: string): readonly string[] => {
-  const lines = text.split('\n');
-  if (lines.at(-1) === '') lines.pop();
-  return lines;
-};
-
-const pickLines = (
-  lines: LineRange,
-  get: (n: number) => string | undefined,
-): readonly string[] | undefined => {
-  const picked: string[] = [];
-  for (let n = lines.first; n <= lines.last; n++) {
-    const line = get(n);
-    if (line === undefined) return undefined;
-    picked.push(line);
-  }
-  return picked;
-};
-
-const resolvePatch = (
-  source: ResolveSource,
-  ref: Extract<Reference, { kind: 'patch' }>,
-): Result<Target, Unresolved> => {
-  const file = findPatchFile(source, ref.path);
-  if (file === undefined)
-    return unresolved(
-      `${ref.path} is not in the patch`,
-      closest(
-        ref.path,
-        source.patch.map((f) => f.path),
-      ),
-    );
-  const base = { path: file.path };
-  if (ref.hunk !== undefined) {
-    const hunk = file.hunks[ref.hunk - 1];
-    if (hunk === undefined)
-      return unresolved(
-        `${file.path} has ${file.hunks.length} hunk(s) in the diff`,
-      );
-    return ok({
-      ...base,
-      ref: formatReference({ ...ref, path: file.path }),
-      kind: 'hunk',
-      label: `${hunk.header} in ${file.path}`,
-      text: diffText(file, [hunk]),
-    });
-  }
-  if (ref.lines !== undefined) {
-    const side = diffSide(file, ref.lines.side);
-    const picked = pickLines(ref.lines, (n) => side.get(n));
-    if (picked === undefined) {
-      const code = formatReference({
-        kind: 'code',
-        path: file.path,
-        lines: ref.lines,
-      });
-      return unresolved(
-        `lines ${span(ref.lines.first, ref.lines.last)} are not in the diff; use ${code}`,
-      );
-    }
-    return ok({
-      ...base,
-      ref: formatReference({
-        kind: 'patch',
-        path: file.path,
-        lines: ref.lines,
-      }),
-      kind: 'diff-lines',
-      label: linesLabel(ref.lines, file.path, 'diff'),
-      text: picked.join('\n'),
-      lines: ref.lines,
-    });
-  }
-  return ok({
-    ...base,
-    ref: formatReference({ kind: 'patch', path: file.path }),
-    kind: 'file-diff',
-    label: `Diff of ${file.path} (${file.change}, +${file.additions} −${file.deletions})`,
-    text: diffText(file),
-  });
-};
-
-/** A `code:` reference into a file's content; a context file's is the same on both sides, canonical on the new (D4). */
-const resolveContent = (
-  path: string,
-  content: string,
-  wanted: LineRange | undefined,
-  unchanged: boolean,
-): Result<Target, Unresolved> => {
-  const suffix = unchanged ? ' (unchanged)' : '';
-  if (wanted === undefined)
-    return ok({
-      ref: formatReference({ kind: 'code', path }),
-      kind: 'file',
-      label: `${path}${suffix}`,
-      text: content,
-      path,
-    });
-  const lines: LineRange = unchanged ? { ...wanted, side: 'new' } : wanted;
-  const all = contentLines(content);
-  const picked = pickLines(lines, (n) => all[n - 1]);
-  if (picked === undefined)
-    return unresolved(
-      `${path} has ${all.length} lines${unchanged ? '' : ' on that side'}`,
-    );
-  return ok({
-    ref: formatReference({ kind: 'code', path, lines }),
-    kind: 'file-lines',
-    label: `${linesLabel(lines, path, 'file')}${suffix}`,
-    text: picked.join('\n'),
-    path,
-    lines,
-  });
-};
-
-const resolveCode = (
-  source: ResolveSource,
-  ref: Extract<Reference, { kind: 'code' }>,
-): Result<Target, Unresolved> => {
-  const side: Side = ref.lines?.side ?? 'new';
-  const file =
-    side === 'new'
-      ? source.patch.find((f) => f.path === ref.path)
-      : findPatchFile(source, ref.path);
-  if (file === undefined) {
-    const context = source.context.includes(ref.path)
-      ? source.contents[contextPath(ref.path)]
-      : undefined;
-    if (context !== undefined)
-      return resolveContent(ref.path, context, ref.lines, true);
-    return unresolved(
-      `${ref.path} is not a touched file and not bundled for context (${contextPath(ref.path)})`,
-      closest(ref.path, [
-        ...source.patch.map((f) => f.path),
-        ...source.context,
-      ]),
-    );
-  }
-  const content = source.contents[contentPath(file, side)];
-  return content === undefined
-    ? unresolved(
-        `the bundle holds no ${side === 'new' ? 'after' : 'before'}-content of ${file.path}`,
-      )
-    : resolveContent(file.path, content, ref.lines, false);
-};
+export {
+  CONTEXT_FOLDER,
+  contentLines,
+  contentPath,
+  contextPath,
+  diffSide,
+  diffText,
+  fileTargetRefs,
+  findTouchedFile,
+  inDiff,
+} from './file-targets.js';
+export { closest, type ResolveSource, type Unresolved } from './unresolved.js';
 
 const resolveSpec = (
   source: ResolveSource,
@@ -509,7 +249,7 @@ const specHolder = (
 const openSpecHolder = (
   source: ResolveSource,
   ref: Extract<Reference, { kind: 'openspec' }>,
-  target: Target,
+  target: Location,
 ): ItemHolder | undefined => {
   const doc = source.openspec?.documents.find((d) => d.name === ref.document);
   if (doc === undefined) return undefined;
@@ -533,7 +273,7 @@ const openSpecHolder = (
 const holderOf = (
   source: ResolveSource,
   ref: ItemParent,
-  target: Target,
+  target: Location,
 ): ItemHolder | undefined =>
   ref.kind === 'walk'
     ? walkHolder(source, ref)
@@ -550,7 +290,7 @@ const resolveItem = (
   path: readonly number[],
 ): Result<Target, Unresolved> => {
   const { item: _item, ...bare } = ref;
-  const parent = resolveParsed(source, bare);
+  const parent = resolveParsed(source, undefined, bare);
   if (!parent.ok) return parent;
   const canonical = parseTarget(parent.value.ref);
   const holder = canonical.ok
@@ -582,13 +322,14 @@ const resolveItem = (
 
 const resolveParsed = (
   source: ResolveSource,
+  parts: FileParts | undefined,
   ref: Reference,
-): Result<Target, Unresolved> => {
+): Result<Found, Unresolved> => {
   switch (ref.kind) {
     case 'patch':
-      return resolvePatch(source, ref);
+      return resolvePatch(source, parts, ref);
     case 'code':
-      return resolveCode(source, ref);
+      return resolveCode(source, parts, ref);
     case 'spec':
       return resolveSpec(source, ref);
     case 'openspec':
@@ -620,11 +361,11 @@ export const bundleText = (source: ResolveSource): string =>
     ? ''
     : `${source.bundle.title}\n\n${source.bundle.summary}`;
 
-/** Resolves a reference (or `bundle`) against an index: its target, or why it has none. */
-export const resolveReference = (
+const resolve = (
   source: ResolveSource,
+  parts: FileParts | undefined,
   text: string,
-): Result<Target, Unresolved> => {
+): Result<Found, Unresolved> => {
   const parsed = parseTarget(text);
   if (!parsed.ok) return err(parsed.error);
   const ref = parsed.value;
@@ -633,5 +374,55 @@ export const resolveReference = (
     ref.kind === 'openspec') &&
     ref.item !== undefined
     ? resolveItem(source, ref, ref.item)
-    : resolveParsed(source, ref);
+    : resolveParsed(source, parts, ref);
+};
+
+/**
+ * Locates a reference (or `bundle`) in a version's skeleton (lean-version-index D2): its kind, label, path, lines
+ * and options, or why it does not resolve, with suggestions. Reads no file.
+ */
+export const locateReference = (
+  source: ResolveSource,
+  text: string,
+): Result<Location, Unresolved> => {
+  const found = resolve(source, undefined, text);
+  if (!found.ok) return found;
+  const { text: _text, ...location } = found.value;
+  return ok(location);
+};
+
+/**
+ * Reads a reference's target with its text (lean-version-index D2): located in the skeleton, the text of a diff,
+ * hunk, run or `code:` target read from that one file's parts. `not-loaded` when they are not in `parts`.
+ */
+export const readTarget = (
+  source: ResolveSource,
+  parts: FileParts,
+  text: string,
+): Result<Target, Unresolved> =>
+  resolve(source, parts, text) as Result<Target, Unresolved>;
+
+/** No file parts: for reading targets that are not files. */
+export const NO_PARTS: FileParts = () => undefined;
+
+/**
+ * Every target of a version, without the text of file targets: the stored targets that are not files, and the
+ * diff, each hunk, each run of changed lines and the content of each touched file and context file, derived from
+ * the summaries. In the order the index lists them: `bundle`, files, context files, OpenSpec, walkthrough, assets.
+ */
+export const targetsOf = (
+  index: ResolveSource & Pick<VersionIndex, 'targets'>,
+): readonly Location[] => {
+  const located = (ref: string): readonly Location[] => {
+    const found = locateReference(index, ref);
+    return found.ok ? [found.value] : [];
+  };
+  return [
+    ...index.targets.filter((t) => t.kind === 'bundle'),
+    ...index.files.flatMap((file) => fileTargetRefs(file).flatMap(located)),
+    ...index.contextFiles
+      .filter((c) => !index.files.some((file) => file.path === c.path))
+      .flatMap((c) => located(formatReference({ kind: 'code', path: c.path }))),
+    ...index.targets.filter((t) => t.kind !== 'bundle'),
+  ];
 };

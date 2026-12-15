@@ -12,6 +12,7 @@ import {
   bundleListSchema,
   createCommentBodySchema,
   editCommentBodySchema,
+  fileDiffAnswerSchema,
   API_ERROR_CODES,
   createdTokenSchema,
   createReviewBodySchema,
@@ -183,7 +184,7 @@ const EXAMPLES: readonly [string, z.ZodType, Record<string, unknown>][] = [
     versionAnswerSchema,
     {
       bundle: JSON.parse(text(example, 'bundle.json')) as unknown,
-      index: JSON.parse(JSON.stringify(indexBundle(example))) as unknown,
+      index: JSON.parse(JSON.stringify(indexBundle(example).index)) as unknown,
       meta: {
         publishedAt: AT,
         sha256: 'f'.repeat(64),
@@ -198,7 +199,7 @@ const EXAMPLES: readonly [string, z.ZodType, Record<string, unknown>][] = [
     versionAnswerSchema,
     {
       bundle: JSON.parse(text(plan, 'bundle.json')) as unknown,
-      index: JSON.parse(JSON.stringify(indexBundle(plan))) as unknown,
+      index: JSON.parse(JSON.stringify(indexBundle(plan).index)) as unknown,
       meta: {
         publishedAt: AT,
         sha256: 'f'.repeat(64),
@@ -206,6 +207,16 @@ const EXAMPLES: readonly [string, z.ZodType, Record<string, unknown>][] = [
         publisher: agent,
         warnings: [],
       },
+    },
+  ],
+  [
+    'file diff',
+    fileDiffAnswerSchema,
+    {
+      path: 'src/greet.ts',
+      diff: JSON.parse(
+        JSON.stringify(indexBundle(example).parts('src/greet.ts')?.diff),
+      ) as unknown,
     },
   ],
   ['status', statusBodySchema, { status: 'merged' }],
@@ -348,6 +359,22 @@ describe('the API contract', () => {
       versionAnswerSchema,
       { bundle: {}, index: { indexVersion: 99, targets: [] }, meta: {} },
     ],
+    [
+      'a full index of version 3',
+      versionAnswerSchema,
+      {
+        bundle: JSON.parse(text(example, 'bundle.json')) as unknown,
+        index: { indexVersion: 3, patch: [], contents: {}, targets: [] },
+        meta: {
+          publishedAt: AT,
+          sha256: 'f'.repeat(64),
+          size: 1234,
+          publisher: agent,
+          warnings: [],
+        },
+      },
+    ],
+    ['a file diff without its diff', fileDiffAnswerSchema, { path: 'a.ts' }],
   ])('refuses %s', (_, schema, value) => {
     expect(schema.safeParse(value).success).toBe(false);
   });

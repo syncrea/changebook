@@ -1,14 +1,17 @@
 import { diffWords } from 'diff';
 
 import {
-  contentPath,
-  contextPath,
   diffSide,
-  findPatchFile,
-  resolveReference,
+  findTouchedFile,
+  readTarget,
   type ResolveSource,
 } from '../index/resolve.js';
-import type { Target } from '../index/types.js';
+import type {
+  FilePart,
+  FileSummary,
+  Target,
+  VersionSource,
+} from '../index/types.js';
 import type { Option } from '../markdown/items.js';
 import {
   formatItem,
@@ -19,7 +22,6 @@ import {
   type Side,
 } from '../references/parse.js';
 import { err, ok, type Result } from '../result.js';
-import type { PatchFile } from '../patch/parse.js';
 import type { Step } from '../walkthrough/parse.js';
 import {
   QUOTE_CONTEXT,
@@ -38,7 +40,11 @@ export interface Placement {
 
 /** Why an anchor cannot be made. */
 export interface AnchorProblem {
-  readonly code: 'unresolved-reference' | 'bad-reference' | 'quote-not-found';
+  readonly code:
+    | 'unresolved-reference'
+    | 'bad-reference'
+    | 'not-loaded'
+    | 'quote-not-found';
   readonly reason: string;
 }
 
@@ -64,11 +70,11 @@ export const quoteOf = (
  * if any, occurs in it. The server takes snapshots itself; the client's idea of the text is not trusted.
  */
 export const snapshotOf = (
-  index: ResolveSource,
+  source: VersionSource,
   target: string,
   quote?: TextQuote,
 ): Result<string, AnchorProblem> => {
-  const resolved = resolveReference(index, target);
+  const resolved = readTarget(source, source.parts, target);
   if (!resolved.ok)
     return err({ code: resolved.error.code, reason: resolved.error.reason });
   if (quote !== undefined && !quoteFound(quote, resolved.value.text))
@@ -90,13 +96,13 @@ export interface AnchorParts {
  * that the target resolves and that the quote, if any, occurs in it.
  */
 export const anchorPartsOf = (
-  index: ResolveSource,
+  source: VersionSource,
   target: string,
   quote?: TextQuote,
 ): Result<AnchorParts, AnchorProblem> => {
-  const snapshot = snapshotOf(index, target, quote);
+  const snapshot = snapshotOf(source, target, quote);
   if (!snapshot.ok) return snapshot;
-  const resolved = resolveReference(index, target);
+  const resolved = readTarget(source, source.parts, target);
   const options = resolved.ok ? resolved.value.options : undefined;
   return ok({
     snapshot: snapshot.value,
@@ -155,7 +161,7 @@ const placeItem = (
 ): Placement => {
   const { item, ...bare } = ref;
   const parentRef = formatReference(bare);
-  const fromParent = resolveReference(from, parentRef);
+  const fromParent = readTarget(from, from.parts, parentRef);
   const parent = placeOther(
     {
       version: anchor.version,
@@ -228,15 +234,25 @@ const followFile = (
   from: ResolveSource,
   to: ResolveSource,
   path: string,
-): PatchFile | undefined => {
-  const before = findPatchFile(from, path);
+): FileSummary | undefined => {
+  const before = findTouchedFile(from, path);
   const names = [path, before?.path, before?.oldPath].filter(
     (p): p is string => p !== undefined,
   );
   return (
-    to.patch.find((f) => names.includes(f.path)) ??
-    to.patch.find((f) => f.oldPath !== undefined && names.includes(f.oldPath))
+    to.files.find((f) => names.includes(f.path)) ??
+    to.files.find((f) => f.oldPath !== undefined && names.includes(f.oldPath))
   );
+};
+
+/** A file's parts in the later version; placing without them would answer wrong, so it is a caller's bug. */
+const partOf = (to: PlaceSource, path: string): FilePart => {
+  const part = to.parts(path);
+  if (part === undefined)
+    throw new Error(
+      `placeAnchor: the parts of ${path} are not loaded (see placementFiles)`,
+    );
+  return part;
 };
 
 const lineMap = (content: string | undefined): ReadonlyMap<number, string> => {
@@ -248,7 +264,7 @@ const lineMap = (content: string | undefined): ReadonlyMap<number, string> => {
 
 /** Whether a path is a context file of a version: bundled for context and not touched (add-plan-phase D4). */
 const isContext = (source: ResolveSource, path: string): boolean =>
-  findPatchFile(source, path) === undefined && source.context.includes(path);
+  findTouchedFile(source, path) === undefined && source.context.includes(path);
 
 /** The lines a line reference can name in a later version, the file's path there and the side. */
 interface LineFile {
@@ -264,30 +280,31 @@ interface LineFile {
  */
 const lineFileOf = (
   from: ResolveSource,
-  to: ResolveSource,
+  to: PlaceSource,
   ref: LineRef,
 ): LineFile | undefined => {
   const file = followFile(from, to, ref.path);
-  if (ref.kind === 'patch')
-    return file === undefined
-      ? undefined
-      : {
-          path: file.path,
-          side: ref.lines.side,
-          lines: diffSide(file, ref.lines.side),
-        };
+  if (ref.kind === 'patch') {
+    if (file === undefined) return undefined;
+    const diff = partOf(to, file.path).diff;
+    return {
+      path: file.path,
+      side: ref.lines.side,
+      lines: diff === undefined ? new Map() : diffSide(diff, ref.lines.side),
+    };
+  }
   const side: Side = isContext(from, ref.path) ? 'new' : ref.lines.side;
   if (file !== undefined)
     return {
       path: file.path,
       side,
-      lines: lineMap(to.contents[contentPath(file, side)]),
+      lines: lineMap(partOf(to, file.path).contents?.[side]),
     };
   return to.context.includes(ref.path)
     ? {
         path: ref.path,
         side: 'new',
-        lines: lineMap(to.contents[contextPath(ref.path)]),
+        lines: lineMap(partOf(to, ref.path).contents?.new),
       }
     : undefined;
 };
@@ -297,7 +314,7 @@ const placeLines = (
   anchor: Anchor,
   ref: LineRef,
   from: ResolveSource,
-  to: ResolveSource,
+  to: PlaceSource,
 ): Placement => {
   const file = lineFileOf(from, to, ref);
   if (file === undefined) return { result: 'outdated' };
@@ -329,7 +346,7 @@ const placeLines = (
       target: at(nearest),
     };
   }
-  const still = resolveReference(to, at(ref.lines.first));
+  const still = readTarget(to, to.parts, at(ref.lines.first));
   return still.ok
     ? { result: 'changed', target: still.value.ref }
     : { result: 'outdated' };
@@ -485,7 +502,7 @@ const placeOther = (
   from: ResolveSource,
   to: PlaceSource,
 ): Placement => {
-  const here = resolveReference(to, anchor.target);
+  const here = readTarget(to, to.parts, anchor.target);
   if (here.ok && here.value.text === anchor.snapshot)
     return { result: 'same', target: here.value.ref };
   if (ref.kind === 'walk')
@@ -538,9 +555,30 @@ const findEqualAnyKind = (
     : { result: 'moved', target: found.ref };
 };
 
-/** The index data placing needs: what resolution needs, and the targets of the later version. */
-export type PlaceSource = ResolveSource & {
-  readonly targets: readonly Target[];
+/**
+ * What placing reads of a version (lean-version-index D4): its skeleton and the parts of the files
+ * {@link placementFiles} names.
+ */
+export type PlaceSource = VersionSource;
+
+/**
+ * The files of the later version whose parts placing an anchor reads (lean-version-index D4): for a `patch:` or
+ * `code:` target the file it continues as (following a rename), or its context file. Load them into `to`'s parts
+ * before {@link placeAnchor}. Placing reads no file of the earlier version, and none for a target that is not a
+ * file.
+ */
+export const placementFiles = (
+  target: string,
+  from: ResolveSource,
+  to: ResolveSource,
+): readonly string[] => {
+  const parsed = parseTarget(target);
+  if (!parsed.ok) return [];
+  const ref = parsed.value;
+  if (ref.kind !== 'patch' && ref.kind !== 'code') return [];
+  const file = followFile(from, to, ref.path);
+  if (file !== undefined) return [file.path];
+  return ref.kind === 'code' && to.context.includes(ref.path) ? [ref.path] : [];
 };
 
 /**
@@ -570,7 +608,7 @@ export const placeAnchor = (
     placement.target !== undefined &&
     (anchor.quote !== undefined || anchor.options !== undefined)
   ) {
-    const placed = resolveReference(to, placement.target);
+    const placed = readTarget(to, to.parts, placement.target);
     if (
       !placed.ok ||
       (anchor.quote !== undefined &&
@@ -588,7 +626,7 @@ const placeFile = (
   anchor: Anchor,
   ref: Extract<Reference, { kind: 'patch' | 'code' }>,
   from: ResolveSource,
-  to: ResolveSource,
+  to: PlaceSource,
 ): Placement => {
   const path =
     followFile(from, to, ref.path)?.path ??
@@ -596,8 +634,9 @@ const placeFile = (
       ? ref.path
       : undefined);
   if (path === undefined) return { result: 'outdated' };
+  partOf(to, path);
   const target = formatReference({ ...ref, path } as Reference);
-  const placed = resolveReference(to, target);
+  const placed = readTarget(to, to.parts, target);
   if (!placed.ok) return { result: 'outdated' };
   if (placed.value.text === anchor.snapshot)
     return {
