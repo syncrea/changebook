@@ -1,0 +1,506 @@
+/* Utility classes are collected from this app's sources. */
+@import 'tailwindcss' source('.');
+@import '@angular/cdk/overlay-prebuilt.css';
+
+/* The typefaces, served by the app itself (Geist and Geist Mono, variable, from @fontsource-variable). */
+@import '@fontsource-variable/geist/wght.css';
+@import '@fontsource-variable/geist-mono/wght.css';
+
+/*
+ * The design tokens (add-web D14, docs/design/DESIGN.md): every colour, size, corner, shadow and breakpoint of the
+ * app is a name here, and components style with the Tailwind utilities made from them (`bg-paper`, `text-ink`,
+ * `border-edge`, `rounded-control`, `shadow-pop`, `text-label`, `max-phone:`). Tailwind's own palette, radii, type
+ * sizes and breakpoints are cleared, so a stray `text-gray-500` or `md:` does not build. A dark theme later
+ * redefines these names and nothing else.
+ *
+ * `static` keeps every token in the stylesheet, used or not, so custom CSS and the diff's syntax colours can read
+ * them as `var(--color-…)`.
+ */
+@theme static {
+  --color-*: initial;
+  --breakpoint-*: initial;
+  --radius-*: initial;
+  --shadow-*: initial;
+  --text-*: initial;
+
+  /* Greys, origami's names: ground, sheets and fills from lightest use to strongest. */
+  --color-ground: #ededed; /* the page behind the sheets and the header */
+  --color-paper: #ffffff; /* sheets, menus, threads, the composer, default buttons */
+  --color-inset: #f2f2ef; /* recessed fills: inline code, ref chips, icon wells */
+  --color-wash: #f6f6f3; /* the faintest hover, folded threads, "Referenced by" */
+  --color-quiet: #e4e4e1; /* ghost-button hover on the ground */
+  --color-hairline: #e2e2de; /* the outline of a nested card, a chip, a menu */
+  --color-seam: #ededea; /* dividers inside a sheet */
+  --color-crease: #dadad6; /* the tab rule, a stronger hover border */
+  --color-edge: #d6d6d3; /* controls and kbd keys */
+  --color-mist: #6b6b6b; /* the quietest text: metadata, counts */
+  --color-graphite: #4a4a4a; /* secondary text, icons */
+  --color-charcoal: #2a2a2a; /* thread text, primary hover */
+  --color-ink: #161616; /* text, titles, the primary button, the app bar */
+  --color-story: #222220; /* the walkthrough's running text, a touch softer than ink */
+  --color-placeholder: #8a8a86; /* a field's placeholder */
+  --color-gutter: #9a9a96; /* line numbers and signs in a diff */
+  --color-person: #d8d3c8; /* a person's avatar; agents get ink */
+  --color-scrim: rgb(
+    22 22 22 / 0.32
+  ); /* behind dialogs and the phone's bottom sheet */
+
+  /* The app bar, the one dark surface: its text, quieter text, separators, key outlines. */
+  --color-bar-text: #d9d9d6;
+  --color-bar-muted: #a9a9a5;
+  --color-bar-rule: #5e5e5b;
+  --color-bar-key: #4a4a48;
+
+  /* The copying pencil: only for comments, drafts and comment mode (The Pencil Is The Reviewer Rule). */
+  --color-pencil: #5b3fa6;
+  --color-pencil-text: #4a3290; /* counts and labels on light ground */
+  --color-pencil-tint: #ece8f7; /* a picked passage, a quoted target, the thread badge */
+  --color-pencil-edge: #d9d0f0; /* the composer quote's border */
+  --color-pencil-ring: #b9a8e8; /* the dashed ring of the feedback count on ink */
+  --color-pencil-grid: rgb(91 63 166 / 0.075); /* comment mode's graph paper */
+
+  /* The highlighter: only the open reference's chip and target, and the text selection. */
+  --color-mark: #faefc2;
+  --color-mark-line: #fdf6da;
+  --color-mark-edge: #dcc46a;
+
+  /* Diagrams: a box's outline and the arrows (Mermaid's border and line colours). */
+  --color-figure-edge: #c9c9c4;
+  --color-figure-line: #8d8d88;
+
+  /* The diff: row fills, the stronger gutter fill, the readable text; the +/- ratio bar; the hunk header. */
+  --color-add: #eaf3ec;
+  --color-add-num: #d6eadb;
+  --color-add-text: #24553e;
+  --color-add-bar: #5c9a73;
+  --color-del: #faecea;
+  --color-del-num: #f2d6d1;
+  --color-del-text: #8e2e24;
+  --color-del-bar: #c4685b;
+  --color-hunk: #f1f3f7;
+  --color-hunk-text: #5f6f8a;
+
+  /*
+   * Status (word and colour, always both): the solid colour (the chip's dot), its tint (the chip's fill) and the
+   * text on that tint. `closed` is a grey outline. Merged violet is a status colour, distinct from the pencil.
+   */
+  --color-draft: #4a4a4a;
+  --color-draft-tint: #e8e8e5;
+  --color-draft-text: #4a4a4a;
+  --color-review: #2c4e8c;
+  --color-review-tint: #dce3ef;
+  --color-review-text: #2c4e8c;
+  --color-changes: #7a4c0f;
+  --color-changes-tint: #f1e5cf;
+  --color-changes-text: #7a4c0f;
+  --color-approved: #24553e;
+  --color-approved-tint: #dde7e0;
+  --color-approved-text: #24553e;
+  --color-merged: #6a3f78;
+  --color-merged-tint: #e8e1ee;
+  --color-merged-text: #6a3f78;
+  --color-closed: #6b6b6b;
+  --color-closed-tint: #ffffff;
+  --color-closed-text: #6b6b6b;
+
+  /* Syntax: six muted hues (comments italic), for highlight.js classes in the diff. */
+  --color-syn-kw: #a03a62;
+  --color-syn-str: #276856;
+  --color-syn-com: #7d7c75;
+  --color-syn-type: #85540f;
+  --color-syn-num: #2c4e8c;
+  --color-syn-fn: #24497a;
+
+  /* Type: one grotesk for what people read, one mono for every address (The Address Is Mono Rule). */
+  --font-sans: 'Geist Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-mono:
+    'Geist Mono Variable', ui-monospace, 'SFMono-Regular', Menlo, monospace;
+
+  /* A weight between medium and semibold for chips, counts and facts. */
+  --font-weight-strong: 550;
+
+  /* The type scale: every text is one of these; never a size in brackets. */
+  --text-key: 11px; /* a kbd key */
+  --text-key--line-height: 16px;
+  --text-tag: 11.5px; /* a badge, a tag in a menu */
+  --text-tag--line-height: 1.4;
+  --text-caption: 12px; /* tab counts, small headings in the pane */
+  --text-caption--line-height: 1.45;
+  --text-label: 12.5px; /* the facts line, metadata, captions, status chips */
+  --text-label--line-height: 1.45;
+  --text-code: 12.5px; /* diff rows and code */
+  --text-code--line-height: 20px;
+  --text-address: 13px; /* paths in chips and pane titles, versions, step numbers */
+  --text-address--line-height: 1.45;
+  --text-note: 13px; /* secondary lines, the guide line, menus */
+  --text-note--line-height: 1.5;
+  --text-button: 13.5px; /* buttons, threads */
+  --text-button--line-height: 1.5;
+  --text-ui: 14px; /* the interface default, tabs */
+  --text-ui--line-height: 1.5;
+  --text-title: 16px; /* a requirement or decision heading */
+  --text-title--line-height: 1.4;
+  --text-title--font-weight: 600;
+  --text-title--letter-spacing: -0.01em;
+  --text-body: 16px; /* the story text, at 64ch */
+  --text-body--line-height: 1.68;
+  --text-lede: 17px; /* the story's opening summary */
+  --text-lede--line-height: 1.62;
+  --text-headline: 20px; /* a step heading; the change title on phones */
+  --text-headline--line-height: 1.3;
+  --text-headline--font-weight: 600;
+  --text-headline--letter-spacing: -0.012em;
+  --text-display: 24px; /* the change title, once per page */
+  --text-display--line-height: 1.25;
+  --text-display--font-weight: 600;
+  --text-display--letter-spacing: -0.018em;
+
+  --text-wordmark: 15px; /* the wordmark in the app bar */
+  --text-wordmark--line-height: 1.2;
+  --text-wordmark--font-weight: 600;
+  --text-wordmark--letter-spacing: -0.01em;
+
+  /* Corners that scale with size. */
+  --radius-key: 4px; /* kbd keys, focus rings */
+  --radius-small: 6px; /* ref chips, small tools, tooltips */
+  --radius-control: 8px; /* controls, menu items */
+  --radius-rail: 9px; /* a step rail entry */
+  --radius-card: 10px; /* cards inside a sheet: threads, figures, menus, code blocks */
+  --radius-sheet: 14px; /* sheets */
+  --radius-bottom-sheet: 16px; /* the phone's bottom sheet */
+  --radius-pill: 999px; /* status chips, badges, the comment banner */
+  --radius-pin: 11px 11px 11px 3px; /* a pin: a speech mark pointing at its anchor */
+
+  /* Depth: flat, with tonal layering (The Float Earns The Shadow Rule). */
+  --shadow-sheet:
+    0 1px 1px rgb(22 22 22 / 0.03), 0 0 0 1px rgb(22 22 22 / 0.035);
+  --shadow-pop: 0 1px 2px rgb(22 22 22 / 0.06), 0 8px 24px rgb(22 22 22 / 0.1);
+  --shadow-float:
+    0 1px 2px rgb(22 22 22 / 0.06), 0 8px 24px rgb(22 22 22 / 0.1),
+    0 0 0 1px var(--color-hairline); /* the floating pane below 1280 px */
+  --shadow-lift: 0 -8px 30px rgb(22 22 22 / 0.16); /* the phone's bottom sheet */
+  --shadow-chip: 0 1px 2px rgb(22 22 22 / 0.06); /* a ref chip on hover */
+  --shadow-ring: 0 0 0 1px var(--color-hairline); /* the current rail entry */
+  --shadow-pin: 0 1px 2px rgb(22 22 22 / 0.18);
+
+  /* Layout steps of DESIGN.md beyond Tailwind's 4 px scale. */
+  --spacing-gutter: 32px; /* the outer gutters */
+  --spacing-sheet: 48px; /* the story sheet's side padding */
+  --spacing-rail: 52px; /* the step rail's column */
+  --spacing-story: 660px; /* the story sheet's widest */
+  --spacing-floating-pane: 560px; /* the floating pane's widest */
+
+  /* Two widths: below 1280 px the pane floats (`max-wide:`); below 760 px the phone (`max-phone:`). */
+  --breakpoint-phone: 47.5rem;
+  --breakpoint-wide: 80rem;
+
+  /*
+   * On phones the feedback bar and the comment banner are containers (`@container/bar`): below these widths of
+   * their content box they drop words, never the count or the buttons, so they fit the screen from 320 px up.
+   */
+  --container-bar-count: 19.25rem; /* the bar: the count alone; the banner: no comment icon */
+  --container-bar-words: 23.5rem; /* the bar: no "comments" (with open decisions no "in your feedback"); the banner: no open decisions */
+  --container-bar-decisions: 27rem; /* "· 2 open" for "· 2 open decisions" */
+
+  /* One ease for every state change, and the few entrances: from an already visible start, never a fade from 0. */
+  --ease-app: cubic-bezier(0.16, 1, 0.3, 1);
+  --animate-rise: rise 240ms cubic-bezier(0.16, 1, 0.3, 1); /* toasts, bars */
+  --animate-pop: pop 180ms cubic-bezier(0.16, 1, 0.3, 1); /* menus, popovers, dialogs */
+  --animate-sheet-up: sheet-up 280ms cubic-bezier(0.16, 1, 0.3, 1); /* the phone's bottom sheet */
+  --animate-place-pulse: place-pulse 1800ms cubic-bezier(0.16, 1, 0.3, 1); /* a place a back-link went to */
+
+  @keyframes rise {
+    from {
+      transform: translateY(8px);
+      opacity: 0.4;
+    }
+  }
+  @keyframes pop {
+    from {
+      transform: translateY(4px);
+      opacity: 0.4;
+    }
+  }
+  @keyframes place-pulse {
+    0%,
+    35% {
+      background-color: var(--color-mark);
+      box-shadow: 0 0 0 4px var(--color-mark);
+    }
+  }
+  @keyframes sheet-up {
+    from {
+      transform: translateY(24px);
+      opacity: 0.6;
+    }
+  }
+}
+
+/* Motion: the durations (no duration is written in a component); all of it goes under reduced motion. */
+:root {
+  --app-press: 150ms;
+  --app-enter: 240ms;
+  --app-leave: 160ms;
+  --app-move: 280ms;
+  --app-paper: 260ms; /* the graph paper fading in */
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    scrollbar-color: var(--color-edge) transparent;
+  }
+  body {
+    margin: 0;
+    background: var(--color-ground);
+    color: var(--color-ink);
+    font: 400 var(--text-ui) / 1.5 var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+  ::selection {
+    background: var(--color-mark);
+    color: var(--color-ink);
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-ink);
+    outline-offset: 2px;
+    border-radius: var(--radius-key);
+  }
+  ::placeholder {
+    color: var(--color-placeholder);
+  }
+  code,
+  kbd,
+  pre,
+  samp {
+    font-family: var(--font-mono);
+    font-variant-ligatures: none;
+  }
+  button {
+    cursor: pointer;
+  }
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: var(--color-edge) padding-box;
+    border: 3px solid transparent;
+    border-radius: 10px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+}
+
+/*
+ * The change view's sticky bar (DESIGN.md "Layout"): its height is the one number every other sticky part and
+ * every scroll target sits below. Registered as a length so code reads it resolved (`barHeight`); 0 outside the
+ * change view. `with-bar` sets it on the change page: 48 px, on phones 44 px plus the top safe area.
+ */
+@property --bar-h {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 0px;
+}
+@utility with-bar {
+  --bar-h: 48px;
+  @variant max-phone {
+    --bar-h: calc(44px + env(safe-area-inset-top, 0px));
+  }
+}
+/* `top-bar`: just below the bar; `top-bar-5`: 20 px below it; `scroll-mt-bar-13`: a scroll target 52 px below it. */
+@utility top-bar {
+  top: var(--bar-h);
+}
+@utility top-bar-* {
+  top: calc(var(--bar-h) + --spacing(--value(integer)));
+}
+@utility scroll-mt-bar-* {
+  scroll-margin-top: calc(var(--bar-h) + --spacing(--value(integer)));
+}
+/* `max-h-below-bar-10`: the viewport's height under the bar, less 40 px (a sticky column with air above and below). */
+@utility max-h-below-bar-* {
+  max-height: calc(100dvh - var(--bar-h) - --spacing(--value(integer)));
+}
+
+/* Custom CSS only where utilities cannot say it, always on the tokens. */
+@layer components {
+  /*
+   * A sheet: white paper on the ground. In comment mode (`data-commenting` on an ancestor, set by the change
+   * view) every sheet is ruled as 16 px quad paper in pencil, fading in, and shows the pencil cursor.
+   */
+  .sheet {
+    position: relative;
+    isolation: isolate;
+    background: var(--color-paper);
+    border-radius: var(--radius-sheet);
+    box-shadow: var(--shadow-sheet);
+  }
+  .sheet::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1; /* above the sheet's own fill, below its content (the sheet isolates) */
+    border-radius: inherit;
+    pointer-events: none;
+    background-image:
+      linear-gradient(var(--color-pencil-grid) 1px, transparent 1px),
+      linear-gradient(90deg, var(--color-pencil-grid) 1px, transparent 1px);
+    background-size: 16px 16px;
+    background-position: -1px -1px;
+    opacity: 0;
+    transition: opacity var(--app-paper) var(--ease-app);
+  }
+  [data-commenting] .sheet::before {
+    opacity: 1;
+  }
+  [data-commenting] .sheet,
+  [data-commenting] .sheet * {
+    cursor:
+      url('/comment-cursor.svg') 3 3,
+      crosshair;
+  }
+
+  /*
+   * Comment mode on the parts of others (add-web D9), by the attributes the comment layer sets: the innermost
+   * target under the pointer or focus (`data-cb-hover`), the picked target or range of diff lines
+   * (`data-cb-picked`), an element holding a pin (`data-cb-anchored`), and quoted text (the `cb-quote` highlight).
+   * A diff line is outlined inside its row; a diagram node, which takes no outline, gets a pencil halo.
+   */
+  [data-cb-hover],
+  [data-commenting] [data-cb-target]:focus-visible {
+    outline: 2px solid var(--color-pencil);
+    outline-offset: 3px;
+    border-radius: var(--radius-key);
+  }
+  :is(tr, [data-cb-target*='#L'], [data-cb-target*='#old-L'])[data-cb-hover],
+  [data-commenting]
+    :is(
+      tr,
+      [data-cb-target*='#L'],
+      [data-cb-target*='#old-L']
+    )[data-cb-target]:focus-visible {
+    outline-offset: -2px;
+    border-radius: 0;
+  }
+  [data-cb-picked] {
+    background-color: var(--color-pencil-tint);
+    box-shadow: 0 0 0 4px var(--color-pencil-tint);
+    border-radius: var(--radius-key);
+  }
+  :is(tr, [data-cb-target*='#L'], [data-cb-target*='#old-L'])[data-cb-picked],
+  :is(tr, [data-cb-target*='#L'], [data-cb-target*='#old-L'])[data-cb-picked]
+    > * {
+    background-color: var(--color-pencil-tint);
+    box-shadow: none;
+    border-radius: 0;
+  }
+  svg [data-cb-hover],
+  svg [data-cb-picked] {
+    outline: none;
+    background: none;
+    filter: drop-shadow(0 0 1px var(--color-pencil))
+      drop-shadow(0 0 1px var(--color-pencil));
+  }
+  [data-cb-anchored] {
+    position: relative;
+  }
+  [data-commenting] [data-cb-ui],
+  [data-commenting] [data-cb-ui] * {
+    cursor: auto;
+  }
+  [data-commenting] [data-cb-ui] :is(button, a, summary),
+  [data-commenting] button[data-cb-ui] {
+    cursor: pointer;
+  }
+  ::highlight(cb-quote) {
+    background-color: var(--color-pencil-tint);
+    text-decoration: underline 1.5px var(--color-pencil);
+    text-underline-offset: 3px;
+  }
+}
+
+/*
+ * The walkthrough's diagrams (add-web D5): Mermaid's SVG is styled from outside. Linked nodes underline their
+ * label and take the ink outline on hover and focus; the node of the open reference takes the highlighter; a
+ * place a back-link went to pulses (`.cb-pulse`, also on blocks and headings).
+ */
+@layer components {
+  .cb-diagram svg {
+    max-width: 100%;
+    height: auto;
+  }
+  .cb-diagram svg [filter],
+  .cb-diagram svg .node * {
+    filter: none !important;
+  }
+  .cb-diagram .cb-link {
+    cursor: pointer;
+  }
+  .cb-diagram .cb-link text,
+  .cb-diagram .cb-link tspan {
+    text-decoration: underline;
+    text-decoration-color: color-mix(
+      in srgb,
+      var(--color-ink) 40%,
+      transparent
+    );
+    text-underline-offset: 3px;
+  }
+  .cb-diagram .cb-link:focus-visible {
+    outline: none;
+  }
+  .cb-diagram
+    .cb-link:is(:hover, :focus-visible)
+    :is(rect, path, polygon, circle, ellipse) {
+    stroke: var(--color-ink) !important;
+  }
+  .cb-diagram .cb-link:focus-visible :is(rect, path, polygon, circle, ellipse) {
+    stroke-width: 2px !important;
+  }
+  .cb-diagram .cb-active :is(rect, path, polygon, circle, ellipse) {
+    fill: var(--color-mark) !important;
+    stroke: var(--color-mark-edge) !important;
+    stroke-width: 1.5px !important;
+  }
+  .cb-pulse {
+    animation: var(--animate-place-pulse);
+  }
+  .cb-diagram .cb-pulse {
+    animation: none;
+  }
+  .cb-diagram .cb-pulse :is(rect, path, polygon, circle, ellipse) {
+    animation: node-pulse 1800ms var(--ease-app);
+  }
+  @keyframes node-pulse {
+    0%,
+    35% {
+      fill: var(--color-mark);
+      stroke: var(--color-mark-edge);
+    }
+  }
+  @media (max-width: 47.5rem) {
+    .cb-diagram svg {
+      max-width: none;
+      min-width: 560px;
+    }
+  }
+  /* The figure viewer (DESIGN.md "Figures"): the same SVG drawn at the viewer's size, as vector. */
+  .cb-diagram.cb-viewer svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+    max-width: none !important;
+    min-width: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

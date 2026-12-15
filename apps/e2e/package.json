@@ -1,0 +1,33 @@
+{
+  "name": "@changebook/e2e",
+  "version": "0.0.0",
+  "license": "Apache-2.0",
+  "private": true,
+  "type": "module",
+  "nx": {
+    "name": "e2e",
+    "implicitDependencies": [
+      "api",
+      "web",
+      "cli"
+    ],
+    "targets": {
+      "e2e": {
+        "executor": "nx:run-commands",
+        "cache": false,
+        "dependsOn": [
+          "api:build",
+          "web:build",
+          "cli:build",
+          "cli:build-npm"
+        ],
+        "options": {
+          "command": "playwright test -c apps/e2e/playwright.config.ts"
+        }
+      }
+    }
+  },
+  "scripts": {
+    "lint": "eslint ."
+  }
+}

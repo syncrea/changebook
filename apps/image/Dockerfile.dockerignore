@@ -1,0 +1,15 @@
+# The build context is the workspace root; the build stage installs and builds from the sources alone.
+**/node_modules
+**/dist
+**/out-tsc
+**/*.tsbuildinfo
+**/.angular
+**/test-output
+**/coverage
+.nx
+.git
+.claude
+tmp
+*.log
+.env
+**/.env

@@ -1,0 +1,54 @@
+{
+  "name": "@changebook/format",
+  "version": "0.0.1",
+  "license": "Apache-2.0",
+  "private": true,
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": {
+      "@changebook/source": "./src/index.ts",
+      "types": "./src/index.ts",
+      "import": "./src/index.ts",
+      "default": "./src/index.ts"
+    },
+    "./contract": {
+      "@changebook/source": "./src/contract/index.ts",
+      "types": "./src/contract/index.ts",
+      "import": "./src/contract/index.ts",
+      "default": "./src/contract/index.ts"
+    },
+    "./archive": {
+      "@changebook/source": "./src/archive/index.ts",
+      "types": "./src/archive/index.ts",
+      "import": "./src/archive/index.ts",
+      "default": "./src/archive/index.ts"
+    },
+    "./testing": {
+      "@changebook/source": "./src/testing/index.ts",
+      "types": "./src/testing/index.ts",
+      "import": "./src/testing/index.ts",
+      "default": "./src/testing/index.ts"
+    },
+    "./testing/items": {
+      "@changebook/source": "./src/testing/items-fixture.ts",
+      "types": "./src/testing/items-fixture.ts",
+      "import": "./src/testing/items-fixture.ts",
+      "default": "./src/testing/items-fixture.ts"
+    },
+    "./package.json": "./package.json"
+  },
+  "nx": {
+    "name": "format"
+  },
+  "dependencies": {
+    "diff": "9.0.0",
+    "marked": "18.1.2",
+    "zod": "4.4.3"
+  },
+  "sideEffects": false,
+  "scripts": {
+    "lint": "eslint ."
+  }
+}

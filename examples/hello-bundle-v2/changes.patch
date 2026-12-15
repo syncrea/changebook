@@ -1,0 +1,16 @@
+diff --git a/src/greet.ts b/src/greet.ts
+index a18d0ad7e3004d4bd6ff5fbc6a6d64af428cb1ee..d677faa301f77c5a5ed7d051c012e7113ea9b0ec 100644
+--- a/src/greet.ts
++++ b/src/greet.ts
+@@ -1,5 +1,8 @@
+-export const greet = (): string => 'Hello, world';
++export const greet = (name?: string): string =>
++  `Hello, ${name || 'world'}`;
+ 
+-export const main = (): void => {
+-  console.log(greet());
++export const main = (argv: readonly string[]): void => {
++  const index = argv.indexOf('--name');
++  const name = index === -1 ? undefined : argv[index + 1];
++  console.log(greet(name));
+ };

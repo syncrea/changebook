@@ -1,0 +1,39 @@
+{
+  "format": 1,
+  "id": "hello-name",
+  "version": 2,
+  "title": "Greet someone by name",
+  "summary": "`hello --name Ada` greets Ada; without `--name` it still greets the world.",
+  "repo": {
+    "name": "hello",
+    "branch": "feat/name"
+  },
+  "base": "70b23c0cb2aa138a1845820254e440dc823aef42",
+  "head": "2fdb18ebe4dffe6c61741831972458f53ef92fc1",
+  "author": "claude (example session)",
+  "status": "in-review",
+  "openspec": "add-name",
+  "createdAt": "2026-12-14T10:02:00Z",
+  "versionNote": "An empty name falls back to the world as well.",
+  "addresses": [
+    {
+      "comment": "c_7k2qm4xd9a",
+      "reply": "Done: an empty name falls back too ([the fallback](patch:src/greet.ts#L2))."
+    }
+  ],
+  "files": [
+    {
+      "path": "src/greet.ts",
+      "change": "modified",
+      "additions": 6,
+      "deletions": 3,
+      "binary": false,
+      "before": true,
+      "after": true
+    }
+  ],
+  "tool": {
+    "name": "changebook",
+    "version": "0.1.0"
+  }
+}

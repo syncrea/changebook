@@ -1,0 +1,15 @@
+dist
+out-tsc
+node_modules
+.nx
+.angular
+coverage
+test-output
+package-lock.json
+plugin/bin
+examples/**/changes.patch
+examples/**/files
+packages/format/fixtures
+.claude
+plugin/THIRD_PARTY_NOTICES.md
+CODE_OF_CONDUCT.md

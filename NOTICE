@@ -1,0 +1,10 @@
+changebook
+Copyright 2026 syncrea GmbH
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+It ships third-party software under its own licences; their notices travel with each artifact:
+- the CLI (plugin/bin/): plugin/THIRD_PARTY_NOTICES.md
+- the web: 3rdpartylicenses.txt, written by its production build (in the image: /app/THIRD_PARTY_NOTICES-web.txt),
+  and the licence of the Geist fonts (OFL-1.1) under licenses/ in its files (in the image: /app/web/licenses/)
+- the image: the API's packages keep their own licence files under /app/api/node_modules

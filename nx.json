@@ -1,0 +1,137 @@
+{
+  "$schema": "./node_modules/nx/schemas/nx-schema.json",
+  "analytics": false,
+  "namedInputs": {
+    "default": ["{projectRoot}/**/*", "sharedGlobals"],
+    "production": [
+      "default",
+      "!{projectRoot}/**/?(*.)+(spec|test).[jt]s?(x)?(.snap)",
+      "!{projectRoot}/**/*.spec-support.ts",
+      "!{projectRoot}/tsconfig.spec.json"
+    ],
+    "sharedGlobals": ["{workspaceRoot}/tools/vitest.mjs"]
+  },
+  "plugins": [
+    {
+      "plugin": "@nx/js/typescript",
+      "options": {
+        "typecheck": {
+          "targetName": "typecheck"
+        },
+        "build": {
+          "targetName": "build",
+          "configName": "tsconfig.lib.json",
+          "buildDepsName": "build-deps",
+          "watchDepsName": "watch-deps"
+        }
+      },
+      "exclude": ["apps/web/*"]
+    },
+    {
+      "plugin": "@nx/vitest",
+      "options": {
+        "testTargetName": "test"
+      }
+    }
+  ],
+  "targetDefaults": {
+    "@nx/esbuild:esbuild": {
+      "cache": true,
+      "dependsOn": ["^build"],
+      "inputs": ["production", "^production"]
+    },
+    "@angular/build:application": {
+      "cache": true,
+      "dependsOn": ["^build"],
+      "inputs": ["production", "^production"]
+    },
+    "@angular/build:unit-test": {
+      "cache": true,
+      "inputs": ["default", "^production"]
+    },
+    "lint": {
+      "cache": true,
+      "inputs": [
+        "default",
+        "^production",
+        "{workspaceRoot}/eslint.config.mjs",
+        "{workspaceRoot}/tsconfig.base.json"
+      ]
+    }
+  },
+  "release": {
+    "groups": {
+      "changebook": {
+        "projects": ["cli"],
+        "projectsRelationship": "fixed",
+        "releaseTag": {
+          "pattern": "v{version}"
+        }
+      }
+    },
+    "version": {
+      "currentVersionResolver": "disk",
+      "adjustSemverBumpsForZeroMajorVersion": false
+    },
+    "versionPlans": {
+      "ignorePatternsForPlanCheck": [
+        "**/*.spec.ts",
+        "**/*.spec-support.ts",
+        "**/*.md",
+        "**/vitest.config.*",
+        "**/tsconfig*.json",
+        "**/project.json",
+        "apps/e2e/**",
+        "apps/image/smoke.mjs",
+        "examples/**",
+        "openspec/**",
+        "docs/**",
+        "scripts/**",
+        "tools/**",
+        ".claude/**",
+        ".github/**",
+        ".nx/**",
+        "nx.json",
+        "package.json",
+        "package-lock.json",
+        "**/eslint.config.mjs",
+        ".prettierrc",
+        ".prettierignore",
+        ".gitignore",
+        ".nvmrc",
+        ".npmrc"
+      ]
+    },
+    "conventionalCommits": {
+      "types": {
+        "feat": {
+          "changelog": {
+            "title": "New"
+          }
+        },
+        "fix": {
+          "changelog": {
+            "title": "Improvements & fixes"
+          }
+        }
+      }
+    },
+    "changelog": {
+      "workspaceChangelog": {
+        "file": "{workspaceRoot}/CHANGELOG.md",
+        "renderer": "{workspaceRoot}/tools/changelog-renderer.js",
+        "renderOptions": {
+          "authors": false,
+          "commitReferences": false
+        }
+      },
+      "projectChangelogs": false,
+      "git": {
+        "commit": true,
+        "tag": true,
+        "commitMessage": "chore: release {version}",
+        "tagMessage": "changebook release"
+      }
+    }
+  }
+}

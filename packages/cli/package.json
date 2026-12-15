@@ -1,0 +1,101 @@
+{
+  "name": "@syncrea/changebook",
+  "version": "0.3.0",
+  "description": "Review your coding agents' changes as a changebook: a walkthrough with diagrams, the patch and the spec, with comments the agents answer. The CLI, the local server and the web.",
+  "keywords": [
+    "code-review",
+    "coding-agents",
+    "claude-code",
+    "codex",
+    "copilot",
+    "agent-skills",
+    "changebook"
+  ],
+  "homepage": "https://github.com/syncrea/changebook#readme",
+  "bugs": {
+    "url": "https://github.com/syncrea/changebook/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/syncrea/changebook.git",
+    "directory": "packages/cli"
+  },
+  "license": "Apache-2.0",
+  "type": "module",
+  "bin": {
+    "changebook": "dist/bin/changebook"
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=24"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "nx": {
+    "name": "cli",
+    "targets": {
+      "build": {
+        "executor": "nx:run-commands",
+        "cache": false,
+        "dependsOn": [
+          "^build"
+        ],
+        "inputs": [
+          "production",
+          "^production",
+          "{workspaceRoot}/plugin/.claude-plugin/plugin.json",
+          "{workspaceRoot}/scripts/third-party-notices.mjs"
+        ],
+        "outputs": [
+          "{workspaceRoot}/plugin/bin/changebook",
+          "{workspaceRoot}/plugin/bin/changebook-mermaid.mjs",
+          "{workspaceRoot}/plugin/THIRD_PARTY_NOTICES.md"
+        ],
+        "options": {
+          "command": "node packages/cli/scripts/bundle.mjs"
+        }
+      },
+      "test": {
+        "dependsOn": [
+          "api:build"
+        ],
+        "inputs": [
+          "default",
+          "^production",
+          "{workspaceRoot}/plugin/plugin.json",
+          "{workspaceRoot}/plugin/.claude-plugin/plugin.json",
+          "{workspaceRoot}/.claude-plugin/marketplace.json",
+          "{workspaceRoot}/scripts/third-party-notices.mjs",
+          "{workspaceRoot}/scripts/version-sync.mjs"
+        ]
+      },
+      "build-npm": {
+        "executor": "nx:run-commands",
+        "cache": false,
+        "dependsOn": [
+          "build",
+          "api:build",
+          "web:build"
+        ],
+        "outputs": [
+          "{projectRoot}/dist"
+        ],
+        "options": {
+          "command": "node packages/cli/scripts/build-npm.mjs"
+        }
+      }
+    }
+  },
+  "scripts": {
+    "lint": "eslint ."
+  },
+  "devDependencies": {
+    "@changebook/format": "*",
+    "commander": "15.0.0",
+    "mermaid": "12.2.0",
+    "zod": "4.4.3"
+  }
+}

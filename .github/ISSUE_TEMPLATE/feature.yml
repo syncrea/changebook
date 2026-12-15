@@ -1,0 +1,38 @@
+name: Feature
+description: Suggest something changebook should do.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What you are trying to do when reviewing your agents' work, and what gets in the way today.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: Your idea
+      description: How changebook could help. Larger changes become an OpenSpec proposal (see CONTRIBUTING.md).
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives
+      description: Other ways you considered or use today.
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The version you use, if it matters.
+  - type: input
+    id: agent
+    attributes:
+      label: Agent
+      description: The coding agent you work with, if it matters.
+  - type: input
+    id: platform
+    attributes:
+      label: Platform
+      description: Your platform, if it matters.

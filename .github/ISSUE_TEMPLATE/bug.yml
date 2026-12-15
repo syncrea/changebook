@@ -1,0 +1,50 @@
+name: Bug
+description: Something in changebook does not work as it should.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: >-
+        Thanks for the report. A vulnerability goes through private vulnerability reporting instead (see SECURITY.md),
+        not into an issue. Never paste a passphrase or a token.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to reproduce
+      description: The steps, the command and its output, or a bundle that shows it (without private content).
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: '`changebook --version`, and the image tag or `GET /api/meta` of the server.'
+      placeholder: 0.3.0
+    validations:
+      required: true
+  - type: input
+    id: agent
+    attributes:
+      label: Agent
+      description: The coding agent and its version, if an agent was involved.
+      placeholder: Claude Code 2.x, Codex, Copilot CLI, Cursor, none
+  - type: input
+    id: platform
+    attributes:
+      label: Platform
+      description: Operating system, how the server runs (Docker image, from source), the browser.
+      placeholder: macOS 15, Docker image, Firefox
+    validations:
+      required: true
+  - type: textarea
+    id: more
+    attributes:
+      label: Anything else
+      description: Logs (without credentials), screenshots, ideas about the cause.

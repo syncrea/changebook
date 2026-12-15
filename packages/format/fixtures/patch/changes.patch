@@ -1,0 +1,112 @@
+diff --git a/crlf.txt b/crlf.txt
+index e1587ff9ea6ced3af32e07e4b6b68d21374907ec..d48bcb7cd4755649a054ef67ffc423cc57dc684a 100644
+--- a/crlf.txt
++++ b/crlf.txt
+@@ -1,3 +1,3 @@
+ one
+-two
++2
+ three
+diff --git a/logo.png b/logo.png
+index 029ace0fcbb58feb758971feed0457fd34dbb60b..d919ccf0ae088ca6d9bd1fc98f1f973ed5493c24 100644
+Binary files a/logo.png and b/logo.png differ
+diff --git a/no-newline.txt b/no-newline.txt
+index de980441c3ab03a8c07dda1ad27b8a11f39deb1e..1c943a98887754f364fafaa1da3ac56e0e0875a9 100644
+--- a/no-newline.txt
++++ b/no-newline.txt
+@@ -1,3 +1,3 @@
+ a
+ b
+-c
++c
+\ No newline at end of file
+diff --git a/script.sh b/script.sh
+old mode 100644
+new mode 100755
+diff --git "a/sp\303\244ce.ts" "b/sp\303\244ce.ts"
+index a7c7b971c729a6028a72541dce0e32b2016a47b9..f00189ac48a4a63bba57bd991542fe29377c40f2 100644
+--- "a/sp\303\244ce.ts"
++++ "b/sp\303\244ce.ts"
+@@ -1,2 +1,3 @@
+ eins
+ zwei
++drei
+diff --git a/src/added.ts b/src/added.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..82b617a8fd1bc6cf550138bce05f8f6f46afb336
+--- /dev/null
++++ b/src/added.ts
+@@ -0,0 +1,2 @@
++new 1
++new 2
+diff --git a/src/copied.ts b/src/copied.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..a8a503984e07e6766dc00a47b4251582f157dd35
+--- /dev/null
++++ b/src/copied.ts
+@@ -0,0 +1,20 @@
++copy me 1
++copy me 2
++copy me 3
++copy me 4
++copy me 5
++copy me 6
++copy me 7
++copy me 8
++copy me 9
++copy me 10
++copy me 11
++copy me 12
++copy me 13
++copy me 14
++copy me 15
++copy me 16
++copy me 17
++copy me 18
++copy me 19
++copied 20
+diff --git a/src/deleted.ts b/src/deleted.ts
+deleted file mode 100644
+index fedc2631590505f79c296f93b9faca97e8351a3f..0000000000000000000000000000000000000000
+--- a/src/deleted.ts
++++ /dev/null
+@@ -1,3 +0,0 @@
+-gone 1
+-gone 2
+-gone 3
+diff --git a/src/modified.ts b/src/modified.ts
+index ac9837cd58bc91b0837922be433d758edb362434..4477747aa32a824ab922781b596b42b6b43e1a6d 100644
+--- a/src/modified.ts
++++ b/src/modified.ts
+@@ -1,5 +1,6 @@
+ line 1
+-line 2
++line two
++line 2b
+ line 3
+ line 4
+ line 5
+@@ -22,7 +23,6 @@ line 21
+ line 22
+ line 23
+ line 24
+-line 25
+ line 26
+ line 27
+ line 28
+diff --git a/src/login.ts b/src/old-login.ts
+similarity index 94%
+rename from src/login.ts
+rename to src/old-login.ts
+index e5404188cebf4d016287faad49fa6bab05eec4af..4ceb81eb040ce53021c209a59dbb7a39d897a7e3 100644
+--- a/src/login.ts
++++ b/src/old-login.ts
+@@ -7,7 +7,7 @@ login 6
+ login 7
+ login 8
+ login 9
+-login 10
++login ten
+ login 11
+ login 12
+ login 13

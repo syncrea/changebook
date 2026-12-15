@@ -1,0 +1,32 @@
+{
+  "format": 1,
+  "id": "hello-name",
+  "version": 1,
+  "title": "Greet someone by name",
+  "summary": "`hello --name Ada` greets Ada; without `--name` it still greets the world.",
+  "repo": {
+    "name": "hello",
+    "branch": "feat/name"
+  },
+  "base": "70b23c0cb2aa138a1845820254e440dc823aef42",
+  "head": "2d4af096aabdfbe6e4080b9d94913eafa5dd64e0",
+  "author": "claude (example session)",
+  "status": "in-review",
+  "openspec": "add-name",
+  "createdAt": "2026-12-14T10:01:00Z",
+  "files": [
+    {
+      "path": "src/greet.ts",
+      "change": "modified",
+      "additions": 6,
+      "deletions": 3,
+      "binary": false,
+      "before": true,
+      "after": true
+    }
+  ],
+  "tool": {
+    "name": "changebook",
+    "version": "0.1.0"
+  }
+}

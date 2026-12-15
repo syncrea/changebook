@@ -1,0 +1,38 @@
+# Weekly updates, grouped, so a week brings one pull request per ecosystem. npm keeps exact versions (`.npmrc`
+# save-exact; `versioning-strategy: increase` rewrites the pinned version). A licence change in a shipped package fails
+# the notices check (scripts/third-party-notices.mjs): intended, the owner decides.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    versioning-strategy: increase
+    open-pull-requests-limit: 5
+    groups:
+      angular:
+        patterns: ['@angular/*', '@angular-devkit/*', 'angular-eslint']
+      nx:
+        patterns: ['nx', '@nx/*']
+      nestjs:
+        patterns: ['@nestjs/*', 'fastify', '@fastify/*']
+      dev-dependencies:
+        dependency-type: development
+        update-types: [minor, patch]
+      dependencies:
+        dependency-type: production
+        update-types: [minor, patch]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ['*']
+  - package-ecosystem: docker
+    directory: /apps/image
+    schedule:
+      interval: weekly
+    groups:
+      base-image:
+        patterns: ['*']

@@ -1,0 +1,42 @@
+{
+  "name": "image",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "projectType": "application",
+  "implicitDependencies": ["api", "web"],
+  "targets": {
+    "prune": {
+      "executor": "@nx/js:prune-lockfile",
+      "cache": false,
+      "dependsOn": ["api:build"],
+      "outputs": [
+        "{workspaceRoot}/apps/api/dist/package.json",
+        "{workspaceRoot}/apps/api/dist/package-lock.json"
+      ],
+      "options": {
+        "buildTarget": "api:build"
+      }
+    },
+    "docker-build": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "command": "docker build -f apps/image/Dockerfile -t changebook:dev ."
+      }
+    },
+    "smoke": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "dependsOn": ["docker-build", "cli:build"],
+      "options": {
+        "command": "node apps/image/smoke.mjs"
+      }
+    },
+    "lint": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "options": {
+        "command": "eslint apps/image"
+      }
+    }
+  }
+}

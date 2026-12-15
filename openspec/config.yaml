@@ -1,0 +1,12 @@
+schema: spec-driven
+
+context: |
+  changebook is a review tool for one person, on their machine or private network: one passphrase,
+  no user accounts. It is open source (Apache-2.0); no private hosts, addresses or home paths in
+  any document (npm run check:private).
+  Stack and conventions follow the owner's sibling project origami (Nx, Node 24, TypeScript, NestJS
+  on Fastify, Angular, Vitest, zod); see AGENTS.md. Dependencies are few and pinned exactly; ask
+  before adding one, and a shipped dependency's licence must be on the allowlist of
+  scripts/third-party-notices.mjs.
+  The bundle format and the API contract live in packages/format and are the one contract every
+  package builds on: a change to them changes the add-bundle-format specs first.

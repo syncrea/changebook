@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a vulnerability
+    url: https://github.com/syncrea/changebook/security/advisories/new
+    about: Privately, through GitHub's private vulnerability reporting (see SECURITY.md). Not in a public issue.
+  - name: Install changebook for your agent
+    url: https://github.com/syncrea/changebook/blob/main/docs/agents.md
+    about: The supported agents and how to install changebook for each.

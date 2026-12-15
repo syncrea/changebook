@@ -1,0 +1,3650 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Rate-limit the public API per key · changebook</title>
+    <meta
+      name="claude:search"
+      content="A design mock-up of changebook, an internal review tool for code changes published by AI agents. It shows one change at version 2: a progressive walkthrough with a linked diagram, a side pane with the referenced diff lines and back-links, comment threads, and a comment mode that turns the page into graph paper with a pencil cursor. Similar to a pull request review page or a code review tool."
+    />
+    <style>
+      /* Geist and Geist Mono 5.3.0 (@fontsource-variable, latin), self-hosted for the LAN */
+      @font-face {
+        font-family: 'Geist Variable';
+        font-style: normal;
+        font-display: swap;
+        font-weight: 100 900;
+        src: url(fonts/geist-latin-wght-normal.woff2) format('woff2-variations');
+      }
+      @font-face {
+        font-family: 'Geist Mono Variable';
+        font-style: normal;
+        font-display: swap;
+        font-weight: 100 900;
+        src: url(fonts/geist-mono-latin-wght-normal.woff2)
+          format('woff2-variations');
+      }
+      /* ---------- Tokens (light; the dark theme later redefines these names) ---------- */
+      :root {
+        /* origami's greys, same names (add-web D13) */
+        --ground: #ededed;
+        --paper: #ffffff;
+        --inset: #f2f2ef;
+        --wash: #f6f6f3;
+        --quiet: #e4e4e1;
+        --hairline: #e2e2de;
+        --seam: #ededea;
+        --crease: #dadad6;
+        --edge: #d6d6d3;
+        --mist: #6b6b6b;
+        --graphite: #4a4a4a;
+        --charcoal: #2a2a2a;
+        --ink: #161616;
+        --person: #d8d3c8;
+        --scrim: rgb(22 22 22 / 0.32);
+
+        /* changebook's own colour: the reviewer's copying pencil. Only for comments, drafts, comment mode. */
+        --pencil: #5b3fa6;
+        --pencil-text: #4a3290;
+        --pencil-tint: #ece8f7;
+        --pencil-grid: rgb(91 63 166 / 0.075);
+
+        /* The highlighter: what the open reference points at */
+        --mark: #faefc2;
+        --mark-line: #fdf6da;
+        --mark-edge: #dcc46a;
+
+        /* Diff */
+        --add: #eaf3ec;
+        --add-num: #d6eadb;
+        --add-text: #24553e;
+        --del: #faecea;
+        --del-num: #f2d6d1;
+        --del-text: #8e2e24;
+        --hunk: #f1f3f7;
+
+        /* Status (D13) */
+        --st-draft-bg: #e8e8e5;
+        --st-draft: #4a4a4a;
+        --st-review-bg: #dce3ef;
+        --st-review: #2c4e8c;
+        --st-changes-bg: #f1e5cf;
+        --st-changes: #7a4c0f;
+        --st-approved-bg: #dde7e0;
+        --st-approved: #24553e;
+        --st-merged-bg: #e8e1ee;
+        --st-merged: #6a3f78;
+
+        /* Syntax */
+        --syn-kw: #a03a62;
+        --syn-str: #276856;
+        --syn-com: #7d7c75;
+        --syn-type: #85540f;
+        --syn-num: #2c4e8c;
+        --syn-fn: #24497a;
+
+        --sans: 'Geist Variable', ui-sans-serif, system-ui, sans-serif;
+        --mono:
+          'Geist Mono Variable', ui-monospace, 'SFMono-Regular', Menlo,
+          monospace;
+
+        --r-sm: 6px;
+        --r-md: 10px;
+        --r-lg: 14px;
+        --shadow-pop:
+          0 1px 2px rgb(22 22 22 / 0.06), 0 8px 24px rgb(22 22 22 / 0.1);
+        --shadow-sheet: 0 1px 1px rgb(22 22 22 / 0.03);
+        --ease: cubic-bezier(0.16, 1, 0.3, 1);
+      }
+
+      /* ---------- Base ---------- */
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+      }
+      html {
+        -webkit-text-size-adjust: 100%;
+        scrollbar-color: var(--edge) transparent;
+      }
+      body {
+        margin: 0;
+        background: var(--ground);
+        color: var(--ink);
+        font: 400 14px/1.5 var(--sans);
+        font-feature-settings: 'ss01' 0;
+        -webkit-font-smoothing: antialiased;
+      }
+      ::selection {
+        background: var(--mark);
+        color: var(--ink);
+      }
+      :focus-visible {
+        outline: 2px solid var(--ink);
+        outline-offset: 2px;
+        border-radius: 4px;
+      }
+      ::-webkit-scrollbar {
+        width: 10px;
+        height: 10px;
+      }
+      ::-webkit-scrollbar-thumb {
+        background: var(--edge);
+        border-radius: 10px;
+        border: 3px solid transparent;
+        background-clip: padding-box;
+      }
+      ::-webkit-scrollbar-track {
+        background: transparent;
+      }
+      button {
+        font: inherit;
+        color: inherit;
+        cursor: pointer;
+      }
+      a {
+        color: inherit;
+      }
+      code,
+      kbd,
+      pre {
+        font-family: var(--mono);
+        font-variant-ligatures: none;
+      }
+      svg.i {
+        width: 16px;
+        height: 16px;
+        flex: none;
+        stroke: currentColor;
+        fill: none;
+        stroke-width: 1.75;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+      }
+      .num {
+        font-variant-numeric: tabular-nums;
+      }
+      .visually-hidden {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip: rect(0 0 0 0);
+        white-space: nowrap;
+      }
+
+      /* ---------- Buttons ---------- */
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        height: 34px;
+        padding: 0 12px;
+        border: 1px solid var(--edge);
+        border-radius: 8px;
+        background: var(--paper);
+        color: var(--ink);
+        font-size: 13.5px;
+        font-weight: 500;
+        white-space: nowrap;
+        transition:
+          background 150ms,
+          border-color 150ms,
+          color 150ms,
+          box-shadow 150ms;
+      }
+      .btn:hover {
+        background: var(--wash);
+        border-color: var(--crease);
+      }
+      .btn:active {
+        background: var(--inset);
+      }
+      .btn.primary {
+        background: var(--ink);
+        border-color: var(--ink);
+        color: var(--paper);
+      }
+      .btn.primary:hover {
+        background: var(--charcoal);
+      }
+      .btn.ghost {
+        border-color: transparent;
+        background: transparent;
+      }
+      .btn.ghost:hover {
+        background: var(--quiet);
+      }
+      .btn.icon {
+        width: 34px;
+        padding: 0;
+        justify-content: center;
+      }
+      .btn kbd {
+        font-size: 11px;
+        line-height: 16px;
+        min-width: 18px;
+        padding: 0 4px;
+        text-align: center;
+        border: 1px solid var(--edge);
+        border-radius: 4px;
+        color: var(--mist);
+        background: var(--wash);
+      }
+      .btn[aria-pressed='true'] {
+        background: var(--pencil);
+        border-color: var(--pencil);
+        color: #fff;
+      }
+      .btn[aria-pressed='true'] kbd {
+        background: rgb(255 255 255 / 0.14);
+        border-color: rgb(255 255 255 / 0.3);
+        color: #fff;
+      }
+
+      /* ---------- App bar (the notebook's spine) ---------- */
+      .appbar {
+        height: 48px;
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        padding: 0 24px;
+        background: var(--ink);
+        color: #d9d9d6;
+        font-size: 13.5px;
+      }
+      .wordmark {
+        display: inline-flex;
+        align-items: center;
+        gap: 9px;
+        color: #fff;
+        font-weight: 600;
+        letter-spacing: -0.01em;
+        font-size: 15px;
+        text-decoration: none;
+      }
+      .wordmark svg {
+        width: 18px;
+        height: 18px;
+      }
+      .crumbs {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        color: #a9a9a5;
+        min-width: 0;
+      }
+      .crumbs a {
+        text-decoration: none;
+        color: #d9d9d6;
+      }
+      .crumbs a:hover {
+        color: #fff;
+      }
+      .crumbs .sep {
+        color: #5e5e5b;
+      }
+      .appbar .spacer {
+        flex: 1;
+      }
+      .appbar .keys {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        color: #a9a9a5;
+        font-size: 12.5px;
+        background: none;
+        border: 0;
+        padding: 4px 6px;
+        border-radius: 6px;
+      }
+      .appbar .keys:hover {
+        color: #fff;
+        background: rgb(255 255 255 / 0.08);
+      }
+      .appbar .keys kbd {
+        border: 1px solid #4a4a48;
+        border-radius: 4px;
+        padding: 0 5px;
+        font-size: 11px;
+        color: #d9d9d6;
+      }
+      .avatar {
+        width: 26px;
+        height: 26px;
+        border-radius: 50%;
+        display: inline-grid;
+        place-items: center;
+        background: var(--person);
+        color: var(--ink);
+        font-size: 11px;
+        font-weight: 600;
+        flex: none;
+      }
+      .avatar.agent {
+        background: var(--ink);
+        color: #fff;
+      }
+      .avatar.agent svg {
+        width: 14px;
+        height: 14px;
+      }
+
+      /* ---------- Change header ---------- */
+      .change-head {
+        padding: 22px 32px 0;
+      }
+      .head-row {
+        display: flex;
+        align-items: flex-start;
+        gap: 24px;
+      }
+      .head-main {
+        flex: 1;
+        min-width: 0;
+      }
+      .title-line {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        flex-wrap: wrap;
+      }
+      h1 {
+        margin: 0;
+        font-size: 24px;
+        line-height: 1.25;
+        font-weight: 600;
+        letter-spacing: -0.018em;
+        text-wrap: balance;
+      }
+      .status {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        height: 24px;
+        padding: 0 9px 0 8px;
+        border-radius: 999px;
+        font-size: 12.5px;
+        font-weight: 550;
+        white-space: nowrap;
+      }
+      .status::before {
+        content: '';
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: currentColor;
+      }
+      .status.review {
+        background: var(--st-review-bg);
+        color: var(--st-review);
+      }
+      .status.changes {
+        background: var(--st-changes-bg);
+        color: var(--st-changes);
+      }
+      .facts {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 6px 18px;
+        margin-top: 10px;
+        color: var(--graphite);
+        font-size: 13px;
+      }
+      .facts > span {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        white-space: nowrap;
+      }
+      .facts svg.i {
+        width: 14px;
+        height: 14px;
+        color: var(--mist);
+      }
+      .facts code {
+        font-size: 12.5px;
+        color: var(--ink);
+      }
+      .facts .arrow {
+        color: var(--mist);
+      }
+      .stat-add {
+        color: var(--add-text);
+        font-weight: 550;
+      }
+      .stat-del {
+        color: var(--del-text);
+        font-weight: 550;
+      }
+      .ratio {
+        display: inline-flex;
+        width: 56px;
+        height: 6px;
+        border-radius: 3px;
+        overflow: hidden;
+        background: var(--del-num);
+      }
+      .ratio i {
+        display: block;
+        height: 100%;
+        background: #5c9a73;
+      }
+      .ratio b {
+        display: block;
+        height: 100%;
+        background: #c4685b;
+      }
+      .open-threads {
+        color: var(--pencil-text);
+        font-weight: 550;
+      }
+      .open-threads .dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: var(--pencil);
+      }
+      .head-actions {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex: none;
+        padding-top: 1px;
+      }
+
+      /* Version picker */
+      .picker {
+        position: relative;
+      }
+      .picker-btn {
+        gap: 6px;
+        padding: 0 10px;
+      }
+      .picker-btn .v {
+        font-family: var(--mono);
+        font-size: 13px;
+        font-weight: 600;
+      }
+      .picker-btn .of {
+        color: var(--mist);
+        font-weight: 400;
+      }
+      .picker-btn svg.i {
+        width: 14px;
+        height: 14px;
+        color: var(--mist);
+      }
+      .menu {
+        position: absolute;
+        z-index: 40;
+        top: calc(100% + 6px);
+        right: 0;
+        width: 340px;
+        background: var(--paper);
+        border: 1px solid var(--hairline);
+        border-radius: var(--r-md);
+        box-shadow: var(--shadow-pop);
+        padding: 6px;
+        display: none;
+      }
+      .menu.open {
+        display: block;
+      }
+      .menu-item {
+        display: grid;
+        grid-template-columns: 34px 1fr auto;
+        gap: 2px 10px;
+        padding: 8px 10px;
+        border-radius: 8px;
+        text-decoration: none;
+        align-items: baseline;
+      }
+      .menu-item:hover {
+        background: var(--wash);
+      }
+      .menu-item[aria-current='true'] {
+        background: var(--inset);
+      }
+      .menu-item .v {
+        font: 600 13px var(--mono);
+      }
+      .menu-item .when {
+        color: var(--mist);
+        font-size: 12px;
+        text-align: right;
+      }
+      .menu-item .note {
+        grid-column: 2 / 4;
+        color: var(--graphite);
+        font-size: 13px;
+      }
+      .menu-item .tag {
+        font-size: 11.5px;
+        font-weight: 550;
+      }
+      .menu-item .tag.latest {
+        color: var(--ink);
+      }
+      .menu-item .tag.changes {
+        color: var(--st-changes);
+      }
+      .menu-foot {
+        border-top: 1px solid var(--seam);
+        margin-top: 6px;
+        padding: 8px 10px 4px;
+        display: flex;
+        justify-content: space-between;
+        font-size: 13px;
+      }
+      .menu-foot a {
+        text-decoration: none;
+        color: var(--ink);
+        font-weight: 500;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+      }
+
+      /* Tabs */
+      .tabs {
+        display: flex;
+        gap: 4px;
+        margin-top: 18px;
+        border-bottom: 1px solid var(--crease);
+        overflow-x: auto;
+        scrollbar-width: none;
+      }
+      .tabs::-webkit-scrollbar {
+        display: none;
+      }
+      .tab {
+        position: relative;
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        height: 40px;
+        padding: 0 12px;
+        color: var(--graphite);
+        text-decoration: none;
+        font-size: 14px;
+        font-weight: 500;
+        white-space: nowrap;
+      }
+      .tab:hover {
+        color: var(--ink);
+      }
+      .tab svg.i {
+        width: 15px;
+        height: 15px;
+      }
+      .tab[aria-current='page'] {
+        color: var(--ink);
+      }
+      .tab[aria-current='page']::after {
+        content: '';
+        position: absolute;
+        left: 8px;
+        right: 8px;
+        bottom: -1px;
+        height: 2px;
+        border-radius: 2px;
+        background: var(--ink);
+      }
+      .tab .count {
+        font-size: 12px;
+        color: var(--mist);
+        font-weight: 450;
+      }
+      .tab .count.pencil {
+        color: var(--pencil-text);
+        font-weight: 600;
+      }
+      .tab kbd {
+        display: none;
+      }
+
+      /* ---------- Work area ---------- */
+      .work {
+        display: grid;
+        grid-template-columns: 52px minmax(0, 660px) minmax(0, 1fr);
+        gap: 20px;
+        padding: 20px 32px 96px;
+        align-items: start;
+      }
+      body.pane-closed .work {
+        grid-template-columns: 52px minmax(0, 660px) minmax(0, 1fr);
+      }
+
+      /* Step rail: compact numbered entries; names on the guide line and in tooltips */
+      .rail {
+        position: sticky;
+        top: 20px;
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        padding-top: 6px;
+      }
+      .rail a {
+        position: relative;
+        display: grid;
+        place-items: center;
+        width: 36px;
+        height: 36px;
+        border-radius: 9px;
+        text-decoration: none;
+        color: var(--mist);
+        font: 500 13px var(--mono);
+      }
+      .rail a:hover {
+        background: var(--quiet);
+        color: var(--ink);
+      }
+      .rail a[aria-current='step'] {
+        background: var(--paper);
+        color: var(--ink);
+        box-shadow: 0 0 0 1px var(--hairline);
+        font-weight: 650;
+      }
+      .rail a .has-thread {
+        position: absolute;
+        top: 6px;
+        right: 6px;
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: var(--pencil);
+      }
+      .rail a .has-thread.done {
+        background: var(--edge);
+      }
+      .rail .rail-line {
+        width: 1px;
+        height: 10px;
+        background: var(--crease);
+        margin-left: 18px;
+      }
+      .rail .tip {
+        position: absolute;
+        left: 44px;
+        top: 50%;
+        transform: translateY(-50%);
+        white-space: nowrap;
+        background: var(--ink);
+        color: #fff;
+        font: 500 12.5px var(--sans);
+        padding: 5px 8px;
+        border-radius: 6px;
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 120ms;
+        z-index: 5;
+      }
+      .rail a:hover .tip,
+      .rail a:focus-visible .tip {
+        opacity: 1;
+      }
+
+      /* Sheets: the white paper on the grey ground */
+      .sheet {
+        position: relative;
+        background: var(--paper);
+        border-radius: var(--r-lg);
+        box-shadow:
+          var(--shadow-sheet),
+          0 0 0 1px rgb(22 22 22 / 0.035);
+      }
+      /* The signature: comment mode rules the paper like a computation book */
+      .sheet::before {
+        content: '';
+        position: absolute;
+        inset: 0;
+        border-radius: inherit;
+        pointer-events: none;
+        z-index: 0;
+        background-image:
+          linear-gradient(var(--pencil-grid) 1px, transparent 1px),
+          linear-gradient(90deg, var(--pencil-grid) 1px, transparent 1px);
+        background-size: 16px 16px;
+        background-position: -1px -1px;
+        opacity: 0;
+        transition: opacity 260ms var(--ease);
+      }
+      body.commenting .sheet::before {
+        opacity: 1;
+      }
+      .sheet > * {
+        position: relative;
+        z-index: 1;
+      }
+
+      /* ---------- The story ---------- */
+      .story {
+        padding: 0 48px 48px;
+      }
+      .guide {
+        position: sticky;
+        top: 0;
+        z-index: 3;
+        margin: 0 -48px;
+        padding: 0 48px;
+        height: 44px;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        background: rgb(255 255 255 / 0.94);
+        backdrop-filter: blur(6px);
+        border-bottom: 1px solid var(--seam);
+        border-radius: var(--r-lg) var(--r-lg) 0 0;
+        font-size: 13px;
+        color: var(--mist);
+      }
+      .guide .where {
+        color: var(--ink);
+        font-weight: 500;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .guide .pos {
+        font-family: var(--mono);
+        font-size: 12px;
+      }
+      .guide .spacer {
+        flex: 1;
+      }
+      .guide .nav {
+        display: inline-flex;
+        gap: 2px;
+      }
+      .guide .nav button {
+        height: 28px;
+        padding: 0 8px;
+        border: 0;
+        background: none;
+        border-radius: 6px;
+        color: var(--graphite);
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 12.5px;
+      }
+      .guide .nav button:hover {
+        background: var(--wash);
+        color: var(--ink);
+      }
+      .guide .nav kbd {
+        font-size: 11px;
+        color: var(--mist);
+        border: 1px solid var(--edge);
+        border-radius: 4px;
+        padding: 0 4px;
+      }
+
+      .story-body {
+        font-size: 16px;
+        line-height: 1.68;
+        color: #222220;
+        max-width: 64ch;
+      }
+      .story-body p {
+        margin: 0 0 16px;
+      }
+      .summary {
+        padding-top: 28px;
+      }
+      .summary p {
+        font-size: 17px;
+        line-height: 1.62;
+        color: var(--ink);
+      }
+      .step {
+        padding-top: 40px;
+        scroll-margin-top: 52px;
+      }
+      .step-head {
+        display: flex;
+        align-items: baseline;
+        gap: 14px;
+        margin: 0 0 14px;
+      }
+      .step-no {
+        font: 600 13px var(--mono);
+        color: var(--mist);
+        min-width: 18px;
+      }
+      .step h2 {
+        margin: 0;
+        font-size: 20px;
+        line-height: 1.3;
+        font-weight: 600;
+        letter-spacing: -0.012em;
+        color: var(--ink);
+        text-wrap: balance;
+      }
+      .step-body {
+        padding-left: 32px;
+      }
+      .next {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        margin-top: 6px;
+        font-size: 14px;
+        color: var(--graphite);
+        text-decoration: none;
+        border-radius: 6px;
+        padding: 4px 0;
+      }
+      .next:hover {
+        color: var(--ink);
+      }
+      .next b {
+        font-weight: 550;
+        color: var(--ink);
+      }
+      .next svg.i {
+        width: 15px;
+        height: 15px;
+      }
+      .story-body code:not(pre code) {
+        font-size: 0.86em;
+        background: var(--inset);
+        border-radius: 5px;
+        padding: 1px 5px;
+        color: var(--ink);
+      }
+
+      /* References: one click from the story to the evidence */
+      .ref {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        vertical-align: baseline;
+        padding: 0 7px 0 5px;
+        margin: 0 1px;
+        border-radius: 6px;
+        line-height: 1.55;
+        background: var(--inset);
+        border: 1px solid var(--hairline);
+        color: var(--ink);
+        font-size: 14px;
+        font-weight: 500;
+        text-decoration: none;
+        white-space: nowrap;
+        transition:
+          background 150ms,
+          border-color 150ms,
+          box-shadow 150ms;
+      }
+      .ref svg.i {
+        width: 14px;
+        height: 14px;
+        color: var(--graphite);
+        position: relative;
+        top: 2px;
+        align-self: flex-start;
+      }
+      .ref .path {
+        font: 500 13px var(--mono);
+      }
+      .ref .lines {
+        font: 400 12.5px var(--mono);
+        color: var(--mist);
+      }
+      .ref .kind {
+        font: 600 12.5px var(--mono);
+        color: var(--graphite);
+      }
+      .ref:hover {
+        background: var(--paper);
+        border-color: var(--crease);
+        box-shadow: 0 1px 2px rgb(22 22 22 / 0.06);
+      }
+      .ref[aria-expanded='true'] {
+        background: var(--mark);
+        border-color: var(--mark-edge);
+      }
+      .ref[aria-expanded='true'] .lines {
+        color: var(--graphite);
+      }
+
+      /* Diagram */
+      .figure {
+        margin: 22px 0 22px;
+        border: 1px solid var(--hairline);
+        border-radius: var(--r-md);
+        background: var(--paper);
+        overflow: hidden;
+      }
+      .figure .diagram {
+        padding: 18px 12px 10px;
+        display: flex;
+        justify-content: center;
+        min-height: 160px;
+      }
+      .figure .diagram svg {
+        max-width: 100%;
+        height: auto;
+      }
+      .figure figcaption {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        border-top: 1px solid var(--seam);
+        padding: 9px 14px;
+        font-size: 12.5px;
+        color: var(--mist);
+      }
+      .figure figcaption svg.i {
+        width: 14px;
+        height: 14px;
+      }
+      .diagram .node.cb-link {
+        cursor: pointer;
+      }
+      .diagram svg [filter],
+      .diagram svg .node * {
+        filter: none !important;
+      }
+      .diagram .cb-underline {
+        stroke: rgb(22 22 22 / 0.4);
+        stroke-width: 1;
+      }
+      .diagram .node.cb-link:hover rect,
+      .diagram .node.cb-link:hover path,
+      .diagram .node.cb-link:hover polygon {
+        stroke: var(--ink) !important;
+      }
+      .diagram .node.cb-link:focus-visible {
+        outline: none;
+      }
+      .diagram .node.cb-link:focus-visible rect,
+      .diagram .node.cb-link:focus-visible path {
+        stroke: var(--ink) !important;
+        stroke-width: 2px !important;
+      }
+      .diagram .node.cb-active rect,
+      .diagram .node.cb-active path,
+      .diagram .node.cb-active polygon {
+        fill: var(--mark) !important;
+        stroke: var(--mark-edge) !important;
+        stroke-width: 1.5px !important;
+      }
+      .diagram-src {
+        display: none;
+      }
+      .diagram-error {
+        font: 12.5px/1.5 var(--mono);
+        color: var(--del-text);
+        white-space: pre-wrap;
+        padding: 12px;
+      }
+
+      /* Code block inside the story */
+      .story-body pre {
+        margin: 18px 0;
+        padding: 14px 16px;
+        background: var(--wash);
+        border: 1px solid var(--hairline);
+        border-radius: var(--r-md);
+        font-size: 13px;
+        line-height: 1.6;
+        overflow-x: auto;
+        color: var(--ink);
+      }
+      .story-body pre .h {
+        color: var(--syn-fn);
+      }
+      .story-body pre .m {
+        color: var(--mist);
+      }
+
+      /* ---------- Threads and pins ---------- */
+      .anchored {
+        position: relative;
+      }
+      .pin {
+        position: absolute;
+        z-index: 4;
+        right: -36px;
+        top: 2px;
+        width: 22px;
+        height: 22px;
+        border-radius: 11px 11px 11px 3px;
+        display: grid;
+        place-items: center;
+        font: 650 11.5px var(--sans);
+        border: 0;
+        padding: 0;
+        background: var(--pencil);
+        color: #fff;
+        box-shadow: 0 1px 2px rgb(22 22 22 / 0.18);
+        transition: transform 150ms var(--ease);
+      }
+      .pin:hover {
+        transform: translateY(-1px);
+      }
+      .pin.resolved {
+        background: var(--paper);
+        color: var(--mist);
+        box-shadow: 0 0 0 1px var(--edge);
+      }
+      .pin.resolved svg.i {
+        width: 12px;
+        height: 12px;
+        stroke-width: 2.25;
+      }
+      .pin.draft {
+        background: var(--paper);
+        color: var(--pencil-text);
+        box-shadow: none;
+        border: 1.5px dashed var(--pencil);
+      }
+
+      .folded {
+        display: flex;
+        gap: 12px;
+        align-items: flex-start;
+        margin: -4px 0 18px;
+        padding: 10px 12px;
+        border-radius: var(--r-md);
+        background: var(--wash);
+        border: 1px solid var(--hairline);
+        font-size: 13.5px;
+        line-height: 1.5;
+        color: var(--graphite);
+      }
+      .folded .avatar {
+        width: 22px;
+        height: 22px;
+        font-size: 11px;
+        margin-top: 1px;
+      }
+      .folded .who {
+        color: var(--ink);
+        font-weight: 550;
+      }
+      .folded .meta {
+        color: var(--mist);
+        font-size: 12.5px;
+      }
+      .folded q {
+        color: var(--graphite);
+      }
+      .folded .answer {
+        margin-top: 6px;
+        display: flex;
+        gap: 8px;
+        align-items: baseline;
+      }
+      .folded .answer svg.i {
+        width: 14px;
+        height: 14px;
+        color: var(--mist);
+        position: relative;
+        top: 2px;
+      }
+      .folded .state {
+        margin-left: auto;
+        white-space: nowrap;
+        font-size: 12.5px;
+        color: var(--mist);
+        display: inline-flex;
+        gap: 6px;
+        align-items: baseline;
+      }
+      .folded .state s {
+        text-decoration-thickness: 1.5px;
+        text-decoration-color: var(--pencil);
+        color: var(--mist);
+      }
+      .folded .state b {
+        font-weight: 550;
+        color: var(--st-approved);
+      }
+      .folded button.link {
+        background: none;
+        border: 0;
+        padding: 0;
+        color: var(--ink);
+        font-weight: 500;
+        text-decoration: underline;
+        text-decoration-color: var(--edge);
+        text-underline-offset: 3px;
+        font-size: 13px;
+      }
+
+      .thread {
+        background: var(--paper);
+        border: 1px solid var(--hairline);
+        border-radius: var(--r-md);
+        box-shadow: var(--shadow-pop);
+        font-size: 13.5px;
+        line-height: 1.5;
+        color: var(--charcoal);
+      }
+      .thread-head {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 10px 12px 0;
+      }
+      .thread-head .who {
+        font-weight: 600;
+        color: var(--ink);
+      }
+      .thread-head .meta {
+        color: var(--mist);
+        font-size: 12.5px;
+      }
+      .thread-head .badge {
+        margin-left: auto;
+        font-size: 11.5px;
+        font-weight: 600;
+        color: var(--pencil-text);
+        background: var(--pencil-tint);
+        padding: 1px 7px;
+        border-radius: 999px;
+      }
+      .thread-body {
+        padding: 6px 12px 10px 42px;
+      }
+      .thread-body p {
+        margin: 0;
+      }
+      .thread-body code {
+        font-size: 12.5px;
+        background: var(--inset);
+        padding: 0 4px;
+        border-radius: 4px;
+      }
+      .thread-quote {
+        margin: 0 0 6px;
+        padding: 2px 0 2px 10px;
+        border-left: 2px solid var(--crease);
+        color: var(--mist);
+        font: 12.5px var(--mono);
+      }
+      .thread-actions {
+        display: flex;
+        gap: 6px;
+        padding: 8px 12px;
+        border-top: 1px solid var(--seam);
+      }
+      .thread-actions .btn {
+        height: 28px;
+        font-size: 12.5px;
+        padding: 0 10px;
+      }
+      .thread-actions .reply {
+        flex: 1;
+        height: 28px;
+        border: 1px solid var(--edge);
+        border-radius: 7px;
+        padding: 0 10px;
+        font: 13px var(--sans);
+        color: var(--ink);
+        background: var(--paper);
+      }
+      .thread-actions .reply::placeholder {
+        color: #8a8a86;
+      }
+
+      /* ---------- Context pane ---------- */
+      .pane {
+        position: sticky;
+        top: 20px;
+        max-height: calc(100vh - 40px);
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+      }
+      body.pane-closed .pane {
+        display: none;
+      }
+      .pane-head {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 12px 12px 12px 16px;
+        border-bottom: 1px solid var(--seam);
+      }
+      .pane-head .kind-ico {
+        width: 30px;
+        height: 30px;
+        display: grid;
+        place-items: center;
+        border-radius: 8px;
+        background: var(--inset);
+        color: var(--graphite);
+        flex: none;
+      }
+      .pane-title {
+        min-width: 0;
+        flex: 1;
+      }
+      .pane-title .t {
+        font: 550 13.5px var(--mono);
+        color: var(--ink);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .pane-title .s {
+        font-size: 12.5px;
+        color: var(--mist);
+      }
+      .pane-tools {
+        display: flex;
+        gap: 2px;
+      }
+      .pane-tools .btn {
+        height: 30px;
+      }
+      .pane-tools .btn.icon {
+        width: 30px;
+      }
+      .pane-scroll {
+        overflow: auto;
+        flex: 1;
+        min-height: 0;
+        overscroll-behavior: contain;
+      }
+      .handle {
+        display: none;
+      }
+
+      .file-meta {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 10px 16px;
+        font-size: 12.5px;
+        color: var(--mist);
+      }
+      .file-meta .kindtag {
+        font-weight: 600;
+        color: var(--graphite);
+      }
+
+      /* Diff */
+      .diff {
+        width: 100%;
+        border-collapse: collapse;
+        font: 12.5px/20px var(--mono);
+        font-variant-ligatures: none;
+        tab-size: 2;
+      }
+      .diff td {
+        padding: 0;
+        vertical-align: top;
+      }
+      .diff .ln {
+        padding: 0 8px 0 6px;
+        text-align: right;
+        color: #9a9a96;
+        user-select: none;
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+      }
+      .diff .ln a {
+        color: inherit;
+        text-decoration: none;
+      }
+      .diff .ln a:hover {
+        color: var(--ink);
+        text-decoration: underline;
+      }
+      .diff .sign {
+        width: 16px;
+        text-align: center;
+        color: #9a9a96;
+        user-select: none;
+      }
+      .diff {
+        table-layout: fixed;
+      }
+      .diff col.c-ln {
+        width: 40px;
+      }
+      .diff col.c-sign {
+        width: 16px;
+      }
+      .diff .code {
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+        padding-right: 36px;
+        color: var(--ink);
+      }
+      .diff tr.hunk td {
+        background: var(--hunk);
+        color: #5f6f8a;
+        padding: 4px 8px;
+        font-size: 12px;
+      }
+      .diff tr.add td {
+        background: var(--add);
+      }
+      .diff tr.add .ln {
+        background: var(--add-num);
+        color: var(--add-text);
+      }
+      .diff tr.add .sign {
+        color: var(--add-text);
+      }
+      .diff tr.del td {
+        background: var(--del);
+      }
+      .diff tr.del .ln {
+        background: var(--del-num);
+        color: var(--del-text);
+      }
+      .diff tr.del .sign {
+        color: var(--del-text);
+      }
+      /* the referenced range: highlighter over the lines, a mark in the gutter */
+      .diff tr.in-ref.ctx td.code,
+      .diff tr.in-ref.ctx td.sign {
+        background: var(--mark-line);
+      }
+      .diff tr.in-ref.add td.code,
+      .diff tr.in-ref.add td.sign {
+        background: color-mix(in srgb, var(--add) 55%, var(--mark));
+      }
+      .diff tr.in-ref.del td.code,
+      .diff tr.in-ref.del td.sign {
+        background: color-mix(in srgb, var(--del) 60%, var(--mark));
+      }
+      .diff tr.in-ref td.ln.new {
+        background: var(--mark);
+        box-shadow: inset -3px 0 0 var(--mark-edge);
+        color: var(--ink);
+        font-weight: 600;
+      }
+      .diff tr.in-ref.del td.ln.new {
+        background: var(--mark-line);
+      }
+      .diff tr.ref-first td {
+        border-top: 1px solid var(--mark-edge);
+      }
+      .diff tr.ref-last td {
+        border-bottom: 1px solid var(--mark-edge);
+      }
+      .diff tr.pinned td.code {
+        position: relative;
+      }
+      .diff .gpin {
+        position: absolute;
+        right: 8px;
+        top: 0;
+      }
+      .diff .gpin .pin {
+        position: static;
+        width: 20px;
+        height: 20px;
+        font-size: 11px;
+      }
+      .diff tr.docked td {
+        background: var(--wash);
+        padding: 10px 12px 12px 56px;
+        white-space: normal;
+        font-family: var(--sans);
+      }
+      .diff tr.docked .thread {
+        box-shadow: 0 1px 2px rgb(22 22 22 / 0.05);
+      }
+      .syn-kw {
+        color: var(--syn-kw);
+      }
+      .syn-str {
+        color: var(--syn-str);
+      }
+      .syn-com {
+        color: var(--syn-com);
+        font-style: italic;
+      }
+      .syn-type {
+        color: var(--syn-type);
+      }
+      .syn-num {
+        color: var(--syn-num);
+      }
+      .syn-fn {
+        color: var(--syn-fn);
+      }
+
+      /* Spec and design in the pane */
+      .doc {
+        padding: 16px 20px 8px;
+        font-size: 14px;
+        line-height: 1.6;
+        color: var(--charcoal);
+      }
+      .doc h3 {
+        margin: 0 0 6px;
+        font-size: 16px;
+        font-weight: 600;
+        color: var(--ink);
+        letter-spacing: -0.01em;
+      }
+      .doc .op {
+        display: inline-block;
+        font-size: 11.5px;
+        font-weight: 600;
+        color: var(--add-text);
+        background: var(--add);
+        padding: 1px 7px;
+        border-radius: 999px;
+        margin-bottom: 8px;
+      }
+      .doc p {
+        margin: 0 0 12px;
+      }
+      .doc .shall {
+        font-weight: 600;
+        color: var(--ink);
+      }
+      .scenario {
+        border: 1px solid var(--hairline);
+        border-radius: var(--r-md);
+        padding: 10px 12px;
+        margin: 0 0 10px;
+        background: var(--paper);
+      }
+      .scenario.lit {
+        background: var(--mark-line);
+        border-color: var(--mark-edge);
+      }
+      .scenario h4 {
+        margin: 0 0 6px;
+        font-size: 13.5px;
+        font-weight: 600;
+        color: var(--ink);
+      }
+      .scenario dl {
+        display: grid;
+        grid-template-columns: 52px 1fr;
+        gap: 3px 10px;
+        margin: 0;
+        font-size: 13.5px;
+      }
+      .scenario dt {
+        font: 600 11px/22px var(--mono);
+        color: var(--mist);
+        letter-spacing: 0.02em;
+      }
+      .scenario dd {
+        margin: 0;
+      }
+      .doc.mark-whole {
+        background: linear-gradient(var(--mark-line), var(--mark-line))
+          no-repeat 0 0 / 100% 100%;
+      }
+
+      /* Referenced by */
+      .backlinks {
+        padding: 10px 16px 10px;
+        border-bottom: 1px solid var(--seam);
+        background: var(--wash);
+      }
+      .backlinks h4 {
+        margin: 0 0 4px;
+        font-size: 12px;
+        font-weight: 550;
+        color: var(--mist);
+      }
+      .backlinks ul {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+      }
+      .backlinks a {
+        display: grid;
+        grid-template-columns: 16px auto 1fr;
+        gap: 8px;
+        align-items: center;
+        padding: 4px 8px;
+        margin: 0 -8px;
+        border-radius: 7px;
+        text-decoration: none;
+        font-size: 13px;
+        color: var(--charcoal);
+        white-space: nowrap;
+      }
+      .backlinks a > span:last-child {
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .backlinks a:hover {
+        background: var(--wash);
+      }
+      .backlinks a svg.i {
+        width: 14px;
+        height: 14px;
+        color: var(--mist);
+      }
+      .backlinks a .where {
+        color: var(--graphite);
+        font-weight: 550;
+      }
+      .backlinks a b {
+        font-weight: 550;
+        color: var(--ink);
+      }
+
+      /* ---------- Sign-off at the end of the story ---------- */
+      .signoff {
+        margin-top: 44px;
+        border-top: 1px solid var(--seam);
+        padding-top: 22px;
+        max-width: 64ch;
+      }
+      .signoff h3 {
+        margin: 0 0 4px;
+        font-size: 15px;
+        font-weight: 600;
+      }
+      .signoff p {
+        margin: 0 0 14px;
+        color: var(--mist);
+        font-size: 13.5px;
+      }
+      .signoff .row {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+      .btn.changes {
+        color: var(--st-changes);
+      }
+
+      /* ---------- Comment mode ---------- */
+      .mode-banner {
+        display: none;
+        position: fixed;
+        z-index: 60;
+        left: 50%;
+        bottom: 20px;
+        transform: translateX(-50%);
+        align-items: center;
+        gap: 12px;
+        padding: 7px 8px 7px 14px;
+        border-radius: 999px;
+        background: var(--pencil);
+        color: #fff;
+        font-size: 13px;
+        box-shadow: var(--shadow-pop);
+        white-space: nowrap;
+      }
+      body.commenting .feedback-bar {
+        display: none;
+      }
+      body.commenting .mode-banner {
+        display: inline-flex;
+        animation: drop 240ms var(--ease);
+      }
+      @keyframes drop {
+        from {
+          transform: translate(-50%, 8px);
+          opacity: 0;
+        }
+      }
+      .mode-banner kbd {
+        font-size: 11px;
+        border: 1px solid rgb(255 255 255 / 0.35);
+        border-radius: 4px;
+        padding: 0 5px;
+      }
+      .mode-banner .drafts {
+        opacity: 0.85;
+      }
+      .mode-banner .send {
+        display: none;
+        background: rgb(255 255 255 / 0.16);
+        color: #fff;
+      }
+      .mode-banner.has-drafts .send {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+      }
+      .mode-banner button {
+        height: 26px;
+        border: 0;
+        border-radius: 999px;
+        padding: 0 12px;
+        background: #fff;
+        color: var(--pencil-text);
+        font-weight: 600;
+        font-size: 12.5px;
+      }
+      body.commenting .sheet,
+      body.commenting .sheet * {
+        cursor:
+          url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='26' height='26' viewBox='0 0 26 26'%3E%3Cpath d='M3 3h17a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3h-9l-5 5v-5H6a3 3 0 0 1-3-3z' fill='%235b3fa6' stroke='white' stroke-width='1.6' stroke-linejoin='round'/%3E%3Cpath d='M12.5 7v7M9 10.5h7' stroke='white' stroke-width='1.8' stroke-linecap='round'/%3E%3C/svg%3E")
+            3 3,
+          crosshair;
+      }
+      body.commenting .ref,
+      body.commenting .next {
+        pointer-events: auto;
+      }
+      .cb-hover {
+        outline: 2px solid var(--pencil);
+        outline-offset: 3px;
+        border-radius: 4px;
+      }
+      .diff tr.cb-hover {
+        outline-offset: -2px;
+      }
+      .target-label {
+        position: absolute;
+        z-index: 50;
+        display: none;
+        pointer-events: none;
+        background: var(--pencil);
+        color: #fff;
+        font: 550 11.5px/1 var(--sans);
+        padding: 4px 7px;
+        border-radius: 5px 5px 5px 0;
+        white-space: nowrap;
+        transform: translateY(-100%);
+      }
+      body.commenting .target-label.show {
+        display: block;
+      }
+      .picked {
+        background: var(--pencil-tint);
+        border-radius: 4px;
+        box-shadow: 0 0 0 4px var(--pencil-tint);
+      }
+
+      .composer {
+        position: absolute;
+        z-index: 55;
+        width: 380px;
+        display: none;
+        background: var(--paper);
+        border: 1px solid var(--hairline);
+        border-radius: var(--r-md);
+        box-shadow: var(--shadow-pop);
+      }
+      .composer.open {
+        display: block;
+        animation: pop 180ms var(--ease);
+      }
+      @keyframes pop {
+        from {
+          opacity: 0;
+          transform: translateY(4px);
+        }
+      }
+      .composer-head {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 10px 12px 0;
+        font-size: 12.5px;
+        color: var(--mist);
+      }
+      .composer-head b {
+        color: var(--pencil-text);
+        font-weight: 600;
+      }
+      .composer blockquote {
+        margin: 8px 12px 0;
+        padding: 4px 10px;
+        border: 1px solid #d9d0f0;
+        background: var(--pencil-tint);
+        border-radius: 6px;
+        font-size: 13px;
+        color: var(--charcoal);
+        max-height: 66px;
+        overflow: hidden;
+      }
+      .composer textarea {
+        display: block;
+        width: calc(100% - 24px);
+        margin: 10px 12px;
+        min-height: 76px;
+        resize: vertical;
+        border: 1px solid var(--edge);
+        border-radius: 8px;
+        padding: 8px 10px;
+        font: 14px/1.5 var(--sans);
+        color: var(--ink);
+        background: var(--paper);
+      }
+      .composer textarea:focus {
+        outline: 2px solid var(--pencil);
+        outline-offset: -1px;
+        border-color: transparent;
+      }
+      .composer-foot {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 0 12px 12px;
+      }
+      .composer-foot .hint {
+        color: var(--mist);
+        font-size: 12px;
+        margin-right: auto;
+      }
+      .btn.pencil {
+        background: var(--pencil);
+        border-color: var(--pencil);
+        color: #fff;
+      }
+      .btn.pencil:hover {
+        background: var(--pencil-text);
+      }
+
+      .feedback-bar {
+        position: fixed;
+        z-index: 45;
+        left: 50%;
+        bottom: 20px;
+        transform: translateX(-50%);
+        display: none;
+        align-items: center;
+        gap: 14px;
+        padding: 8px 8px 8px 16px;
+        border-radius: 12px;
+        background: var(--ink);
+        color: #fff;
+        box-shadow: var(--shadow-pop);
+        font-size: 13.5px;
+        white-space: nowrap;
+      }
+      .feedback-bar.show {
+        display: inline-flex;
+        animation: rise 240ms var(--ease);
+      }
+      @keyframes rise {
+        from {
+          transform: translate(-50%, 8px);
+          opacity: 0;
+        }
+      }
+      .feedback-bar .n {
+        display: inline-grid;
+        place-items: center;
+        min-width: 22px;
+        height: 22px;
+        border-radius: 11px;
+        border: 1.5px dashed #b9a8e8;
+        font-weight: 650;
+        font-size: 12px;
+      }
+      .feedback-bar .btn {
+        height: 30px;
+        background: #fff;
+        color: var(--ink);
+        border-color: #fff;
+      }
+
+      .scrim {
+        display: none;
+      }
+
+      /* ---------- Narrower laptops: pane floats over the story ---------- */
+      @media (max-width: 1279px) {
+        .work {
+          grid-template-columns: 52px minmax(0, 680px);
+        }
+        .pane {
+          position: fixed;
+          top: 64px;
+          right: 16px;
+          bottom: 16px;
+          width: min(560px, calc(100vw - 120px));
+          max-height: none;
+          z-index: 30;
+          box-shadow:
+            var(--shadow-pop),
+            0 0 0 1px var(--hairline);
+        }
+      }
+
+      /* ---------- Phone ---------- */
+      @media (max-width: 760px) {
+        body {
+          font-size: 14px;
+        }
+        .appbar {
+          padding: 0 14px;
+          gap: 10px;
+        }
+        .crumbs .repo,
+        .crumbs .sep.first,
+        .appbar .keys {
+          display: none;
+        }
+        .change-head {
+          padding: 16px 16px 0;
+        }
+        .head-row {
+          flex-direction: column;
+          gap: 12px;
+        }
+        h1 {
+          font-size: 20px;
+        }
+        .facts {
+          gap: 4px 14px;
+          font-size: 12.5px;
+        }
+        .facts .hide-sm {
+          display: none;
+        }
+        .head-actions {
+          width: 100%;
+        }
+        .head-actions .compare,
+        .head-actions .more {
+          display: none;
+        }
+        .head-actions .comment-btn .label,
+        .head-actions .comment-btn kbd {
+          display: none;
+        }
+        .head-actions .comment-btn {
+          width: 34px;
+          padding: 0;
+          justify-content: center;
+        }
+        .head-actions .picker {
+          margin-right: auto;
+        }
+        .tabs {
+          margin-top: 14px;
+        }
+        .tab {
+          padding: 0 10px;
+        }
+        .work {
+          display: block;
+          padding: 12px 0 88px;
+        }
+        .rail {
+          display: none;
+        }
+        .sheet.story-sheet {
+          border-radius: 0;
+          box-shadow: none;
+        }
+        .story {
+          padding: 0 16px 32px;
+        }
+        .guide {
+          margin: 0 -16px;
+          padding: 0 8px 0 16px;
+          border-radius: 0;
+        }
+        .guide .nav kbd {
+          display: none;
+        }
+        .story-body {
+          font-size: 15.5px;
+        }
+        .summary p {
+          font-size: 16px;
+        }
+        .step-body {
+          padding-left: 0;
+        }
+        .step-head {
+          gap: 10px;
+        }
+        .pin {
+          right: -10px;
+          top: -14px;
+        }
+        .figure .diagram {
+          overflow-x: auto;
+          justify-content: flex-start;
+        }
+        .figure .diagram svg {
+          max-width: none;
+          min-width: 560px;
+        }
+        .ref .lines {
+          display: none;
+        }
+        .folded {
+          flex-wrap: wrap;
+        }
+        .folded .state {
+          margin-left: 34px;
+        }
+
+        .pane {
+          position: fixed;
+          left: 0;
+          right: 0;
+          bottom: 0;
+          top: auto;
+          width: auto;
+          height: 68vh;
+          max-height: none;
+          z-index: 30;
+          border-radius: 16px 16px 0 0;
+          box-shadow: 0 -8px 30px rgb(22 22 22 / 0.16);
+          animation: sheet 280ms var(--ease);
+        }
+        @keyframes sheet {
+          from {
+            transform: translateY(24px);
+            opacity: 0.6;
+          }
+        }
+        .handle {
+          display: block;
+          width: 36px;
+          height: 4px;
+          border-radius: 2px;
+          background: var(--edge);
+          margin: 8px auto 0;
+        }
+        .pane-head {
+          padding-top: 8px;
+        }
+        .pane-tools .open-tab .label {
+          display: none;
+        }
+        .scrim {
+          display: block;
+          position: fixed;
+          inset: 0;
+          background: var(--scrim);
+          z-index: 25;
+        }
+        body.pane-closed .scrim {
+          display: none;
+        }
+        .composer {
+          width: auto;
+          left: 12px !important;
+          right: 12px;
+        }
+        .mode-banner {
+          bottom: 12px;
+          left: 12px;
+          right: 12px;
+          transform: none;
+          justify-content: space-between;
+          gap: 8px;
+        }
+        @keyframes drop {
+          from {
+            transform: translateY(8px);
+            opacity: 0;
+          }
+        }
+        .mode-banner .send {
+          font-size: 0;
+          gap: 0 !important;
+          padding: 0 9px;
+        }
+        .mode-banner .send svg {
+          font-size: 13px;
+        }
+        .composer.open {
+          position: fixed;
+          top: auto !important;
+          bottom: 66px;
+          max-height: 60vh;
+          overflow: auto;
+        }
+        .tab svg.i {
+          display: none;
+        }
+        .diff col.c-ln {
+          width: 30px;
+        }
+        .diff .ln {
+          padding: 0 4px 0 2px;
+        }
+        .diff .code {
+          padding-right: 30px;
+        }
+        .diff {
+          font-size: 12px;
+        }
+        .mode-banner .hint-text {
+          display: none;
+        }
+        .diff tr.docked td {
+          padding-left: 12px;
+        }
+      }
+
+      body.still *,
+      body.still *::before {
+        animation: none !important;
+        transition: none !important;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        *,
+        *::before,
+        *::after {
+          animation: none !important;
+          transition: none !important;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <!-- lucide icons, inlined as a sprite (lucide 1.83.0) -->
+    <svg width="0" height="0" style="position: absolute" aria-hidden="true">
+      <symbol id="i-comment-plus" viewBox="0 0 24 24">
+        <path
+          d="M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z"
+        />
+        <path d="M12 8v6" />
+        <path d="M9 11h6" />
+      </symbol>
+      <symbol id="i-comment" viewBox="0 0 24 24">
+        <path
+          d="M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z"
+        />
+      </symbol>
+      <symbol id="i-file-diff" viewBox="0 0 24 24">
+        <path
+          d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"
+        />
+        <path d="M9 10h6" />
+        <path d="M12 13V7" />
+        <path d="M9 17h6" />
+      </symbol>
+      <symbol id="i-branch" viewBox="0 0 24 24">
+        <path d="M15 6a9 9 0 0 0-9 9V3" />
+        <circle cx="18" cy="6" r="3" />
+        <circle cx="6" cy="18" r="3" />
+      </symbol>
+      <symbol id="i-chevron" viewBox="0 0 24 24">
+        <path d="m6 9 6 6 6-6" />
+      </symbol>
+      <symbol id="i-check" viewBox="0 0 24 24">
+        <path d="M20 6 9 17l-5-5" />
+      </symbol>
+      <symbol id="i-x" viewBox="0 0 24 24">
+        <path d="M18 6 6 18" />
+        <path d="m6 6 12 12" />
+      </symbol>
+      <symbol id="i-copy" viewBox="0 0 24 24">
+        <rect width="14" height="14" x="8" y="8" rx="2" ry="2" />
+        <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />
+      </symbol>
+      <symbol id="i-out" viewBox="0 0 24 24">
+        <path d="M7 7h10v10" />
+        <path d="M7 17 17 7" />
+      </symbol>
+      <symbol id="i-spec" viewBox="0 0 24 24">
+        <path d="M13 5h8" />
+        <path d="M13 12h8" />
+        <path d="M13 19h8" />
+        <path d="m3 17 2 2 4-4" />
+        <path d="m3 7 2 2 4-4" />
+      </symbol>
+      <symbol id="i-story" viewBox="0 0 24 24">
+        <path d="M15 12h-5" />
+        <path d="M15 8h-5" />
+        <path d="M19 17V5a2 2 0 0 0-2-2H4" />
+        <path
+          d="M8 21h12a2 2 0 0 0 2-2v-1a1 1 0 0 0-1-1H11a1 1 0 0 0-1 1v1a2 2 0 1 1-4 0V5a2 2 0 1 0-4 0v2a1 1 0 0 0 1 1h3"
+        />
+      </symbol>
+      <symbol id="i-compare" viewBox="0 0 24 24">
+        <circle cx="5" cy="6" r="3" />
+        <path d="M12 6h5a2 2 0 0 1 2 2v7" />
+        <path d="m15 9-3-3 3-3" />
+        <circle cx="19" cy="18" r="3" />
+        <path d="M12 18H7a2 2 0 0 1-2-2V9" />
+        <path d="m9 15 3 3-3 3" />
+      </symbol>
+      <symbol id="i-more" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="1" />
+        <circle cx="19" cy="12" r="1" />
+        <circle cx="5" cy="12" r="1" />
+      </symbol>
+      <symbol id="i-bot" viewBox="0 0 24 24">
+        <path d="M12 8V4H8" />
+        <rect width="16" height="12" x="4" y="8" rx="2" />
+        <path d="M2 14h2" />
+        <path d="M20 14h2" />
+        <path d="M15 13v2" />
+        <path d="M9 13v2" />
+      </symbol>
+      <symbol id="i-design" viewBox="0 0 24 24">
+        <path d="M12 5v16" />
+        <path d="M16 13h2" />
+        <path d="M16 9h2" />
+        <path
+          d="M20.001 19A2 2 0 0022 17V5a2 2 0 00-1.999-2L16 3.002A5 5 0 0012 5a5 5 0 00-4-2H4a2 2 0 00-2 2v12a2 2 0 001.999 2H8a5 5 0 014 2 5 5 0 014-2z"
+        />
+        <path d="M6 13h2" />
+        <path d="M6 9h2" />
+      </symbol>
+      <symbol id="i-reply" viewBox="0 0 24 24">
+        <path d="m15 10 5 5-5 5" />
+        <path d="M4 4v7a4 4 0 0 0 4 4h12" />
+      </symbol>
+      <symbol id="i-code" viewBox="0 0 24 24">
+        <path
+          d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"
+        />
+        <path d="M14 2v5a1 1 0 0 0 1 1h5" />
+        <path d="M10 12.5 8 15l2 2.5" />
+        <path d="m14 12.5 2 2.5-2 2.5" />
+      </symbol>
+      <symbol id="i-right" viewBox="0 0 24 24">
+        <path d="M5 12h14" />
+        <path d="m12 5 7 7-7 7" />
+      </symbol>
+      <symbol id="i-up" viewBox="0 0 24 24"><path d="m18 15-6-6-6 6" /></symbol>
+      <symbol id="i-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" /></symbol>
+      <symbol id="i-node" viewBox="0 0 24 24">
+        <rect width="8" height="8" x="3" y="3" rx="2" />
+        <path d="M7 11v4a2 2 0 0 0 2 2h4" />
+        <rect width="8" height="8" x="13" y="13" rx="2" />
+      </symbol>
+      <symbol id="i-send" viewBox="0 0 24 24">
+        <path
+          d="M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z"
+        />
+        <path d="m21.854 2.147-10.94 10.939" />
+      </symbol>
+      <symbol id="i-mark" viewBox="0 0 24 24">
+        <path d="M5 3h11l3 3v15H5z" />
+        <path d="M9 9h6" />
+        <path d="M9 13h6" />
+        <path d="M9 17h3" />
+      </symbol>
+    </svg>
+
+    <header class="appbar">
+      <a class="wordmark" href="#"
+        ><svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.8"
+          stroke-linejoin="round"
+          stroke-linecap="round"
+        >
+          <path d="M12 7.5a3 3 0 0 0-3-3H3v14h6.5a2.5 2.5 0 0 1 2.5 2.5" />
+          <path d="M12 7.5a3 3 0 0 1 3-3h6v14h-6.5a2.5 2.5 0 0 0-2.5 2.5z" />
+          <path d="M15.5 9h2.5M15.5 12.5h2.5" /></svg
+        >changebook</a
+      >
+      <nav class="crumbs" aria-label="Breadcrumb">
+        <span class="sep first">/</span><a class="repo" href="#">parcel-api</a>
+        <span class="sep">/</span><a href="#">Changes</a>
+      </nav>
+      <span class="spacer"></span>
+      <button class="keys" type="button" title="Keyboard shortcuts">
+        Keys <kbd>?</kbd>
+      </button>
+      <span class="avatar" title="You (Mara Lind)">ML</span>
+    </header>
+
+    <section class="change-head">
+      <div class="head-row">
+        <div class="head-main">
+          <div
+            class="title-line"
+            data-cb-target="change"
+            data-cb-label="The change"
+          >
+            <h1>Rate-limit the public API per key</h1>
+            <span class="status review">In review</span>
+          </div>
+          <div class="facts">
+            <span
+              ><span class="avatar agent" style="width: 18px; height: 18px"
+                ><svg class="i" style="width: 11px; height: 11px; color: #fff">
+                  <use href="#i-bot" /></svg></span
+              >claude@buildbox</span
+            >
+            <span
+              ><svg class="i"><use href="#i-branch" /></svg
+              ><code>cb/rate-limit-per-key</code><span class="arrow">→</span
+              ><code>main</code></span
+            >
+            <span class="num"
+              ><span class="stat-add">+214</span
+              ><span class="stat-del">−38</span
+              ><span class="ratio" aria-hidden="true"
+                ><i style="width: 85%"></i><b style="width: 15%"></b></span
+            ></span>
+            <span class="open-threads"
+              ><span class="dot"></span>1 open thread</span
+            >
+          </div>
+        </div>
+        <div class="head-actions">
+          <div class="picker">
+            <button
+              class="btn picker-btn"
+              type="button"
+              aria-haspopup="menu"
+              aria-expanded="false"
+              id="pickerBtn"
+              title="Versions (V)"
+            >
+              <span class="v">v2</span><span class="of">of 2</span
+              ><svg class="i"><use href="#i-chevron" /></svg>
+            </button>
+            <div class="menu" role="menu" id="pickerMenu">
+              <a class="menu-item" href="#" role="menuitem" aria-current="true">
+                <span class="v">v2</span
+                ><span class="tag latest">Latest · in review</span
+                ><span class="when num">14 Dec, 09:42</span>
+                <span class="note"
+                  >Buckets moved to Redis; 429 carries Retry-After. Answers 1
+                  thread.</span
+                >
+              </a>
+              <a class="menu-item" href="#" role="menuitem">
+                <span class="v">v1</span
+                ><span class="tag changes">Changes requested</span
+                ><span class="when num">13 Dec, 16:10</span>
+                <span class="note"
+                  >First cut: a token bucket per key, kept in memory.</span
+                >
+              </a>
+              <div class="menu-foot">
+                <span style="color: var(--mist)">Both by claude@buildbox</span
+                ><a href="#"
+                  ><svg class="i" style="width: 14px; height: 14px">
+                    <use href="#i-compare" /></svg
+                  >What changed in v2</a
+                >
+              </div>
+            </div>
+          </div>
+          <button class="btn compare" type="button">
+            <svg class="i"><use href="#i-compare" /></svg>Compare
+          </button>
+          <button
+            class="btn comment-btn"
+            type="button"
+            aria-pressed="false"
+            id="commentBtn"
+            title="Comment (c)"
+          >
+            <svg class="i"><use href="#i-comment-plus" /></svg
+            ><span class="label">Comment</span><kbd>c</kbd>
+          </button>
+          <button class="btn primary" type="button">
+            <svg class="i"><use href="#i-check" /></svg>Approve
+          </button>
+          <button
+            class="btn icon ghost more"
+            type="button"
+            aria-label="More actions"
+          >
+            <svg class="i"><use href="#i-more" /></svg>
+          </button>
+        </div>
+      </div>
+
+      <nav class="tabs" aria-label="Change">
+        <a class="tab" href="#" aria-current="page"
+          ><svg class="i"><use href="#i-story" /></svg>Walkthrough</a
+        >
+        <a class="tab" href="#"
+          ><svg class="i"><use href="#i-file-diff" /></svg>Changes
+          <span class="count num">7</span></a
+        >
+        <a class="tab" href="#"
+          ><svg class="i"><use href="#i-spec" /></svg>Spec</a
+        >
+        <a class="tab" href="#"
+          ><svg class="i"><use href="#i-comment" /></svg>Feedback
+          <span class="count pencil num">1</span></a
+        >
+      </nav>
+    </section>
+
+    <main class="work">
+      <nav class="rail" aria-label="Steps">
+        <a href="#intro" data-step="0"
+          ><svg class="i" style="width: 15px; height: 15px">
+            <use href="#i-story" /></svg
+          ><span class="tip">Intro</span></a
+        >
+        <a href="#s1" data-step="1" aria-current="step"
+          >1<span class="tip">A token per key, not per address</span></a
+        >
+        <a href="#s2" data-step="2"
+          >2<span class="has-thread done"></span
+          ><span class="tip">Every replica sees the same bucket</span></a
+        >
+        <a href="#s3" data-step="3"
+          >3<span class="tip">Tell clients when to come back</span></a
+        >
+      </nav>
+
+      <article class="sheet story-sheet">
+        <div class="story">
+          <div class="guide" aria-live="polite">
+            <span class="pos num" id="guidePos">1 / 3</span>
+            <span class="where" id="guideWhere"
+              >A token per key, not per address</span
+            >
+            <span class="spacer"></span>
+            <span class="nav">
+              <button type="button" id="prevStep" aria-label="Previous step">
+                <svg class="i" style="width: 14px; height: 14px">
+                  <use href="#i-up" /></svg
+                ><kbd>k</kbd>
+              </button>
+              <button type="button" id="nextStep" aria-label="Next step">
+                <svg class="i" style="width: 14px; height: 14px">
+                  <use href="#i-down" /></svg
+                ><kbd>j</kbd>
+              </button>
+            </span>
+          </div>
+
+          <div class="story-body">
+            <section class="summary" id="intro" data-step="0">
+              <p
+                class="anchored"
+                data-cb-target="walk:intro/1"
+                data-cb-label="Intro ¶ 1"
+              >
+                The public API limited requests per IP address, in memory on
+                each replica. That was wrong twice over: a customer behind one
+                NAT shared a single address across forty clients, and one client
+                could send three times the limit by landing on all three
+                replicas. This change limits per API key, keeps every bucket in
+                Redis, and tells clients when they may come back.
+              </p>
+            </section>
+
+            <section class="step" id="s1" data-step="1">
+              <div class="step-head">
+                <span class="step-no">1</span>
+                <h2 data-cb-target="walk:s1" data-cb-label="Step 1">
+                  First, a token per key, not per address
+                </h2>
+              </div>
+              <div class="step-body">
+                <p
+                  class="anchored"
+                  data-cb-target="walk:s1/1"
+                  data-cb-label="¶ 1 · A token per key"
+                >
+                  The middleware now reads the API key that auth attached to the
+                  request and takes one token from that key’s bucket
+                  <a
+                    class="ref"
+                    href="#"
+                    data-ref="patch:src/limit/middleware.ts#L18-L31"
+                    aria-expanded="true"
+                    ><svg class="i"><use href="#i-file-diff" /></svg
+                    ><span class="path">middleware.ts</span
+                    ><span class="lines">L18–31</span></a
+                  >. Requests without a key never reach it: auth answers 401
+                  first, so the limiter has nothing to count.
+                </p>
+                <p
+                  class="anchored"
+                  data-cb-target="walk:s1/2"
+                  data-cb-label="¶ 2 · A token per key"
+                >
+                  Each key gets its policy from its plan, 600 requests a minute
+                  for standard keys and 3 000 for partner keys, which is what
+                  <a
+                    class="ref"
+                    href="#"
+                    data-ref="spec:rate-limiting#limit-requests-per-key"
+                    ><svg class="i"><use href="#i-spec" /></svg>Limit requests
+                    per key</a
+                  >
+                  asks for. The bucket is a plain token bucket
+                  <a
+                    class="ref"
+                    href="#"
+                    data-ref="patch:src/limit/bucket.ts#L8-L30"
+                    ><svg class="i"><use href="#i-file-diff" /></svg
+                    ><span class="path">bucket.ts</span
+                    ><span class="lines">L8–30</span></a
+                  >
+                  that refills continuously instead of resetting on the minute,
+                  so nobody can burst twice across a boundary.
+                </p>
+                <a class="next" href="#s2"
+                  ><svg class="i"><use href="#i-right" /></svg>Next:
+                  <b>Every replica sees the same bucket</b></a
+                >
+              </div>
+            </section>
+
+            <section class="step" id="s2" data-step="2">
+              <div class="step-head">
+                <span class="step-no">2</span>
+                <h2 data-cb-target="walk:s2" data-cb-label="Step 2">
+                  Then every replica has to see the same bucket
+                </h2>
+              </div>
+              <div class="step-body">
+                <p
+                  class="anchored"
+                  id="p-s2-1"
+                  data-cb-target="walk:s2/1"
+                  data-cb-label="¶ 1 · Same bucket"
+                >
+                  In v1 the buckets lived in a <code>Map</code> on each replica,
+                  so behind the balancer a key really had three of them. Now
+                  they live in Redis behind a small <code>BucketStore</code>
+                  <a
+                    class="ref"
+                    href="#"
+                    data-ref="patch:src/limit/store.ts#L9-L38"
+                    ><svg class="i"><use href="#i-file-diff" /></svg
+                    ><span class="path">store.ts</span
+                    ><span class="lines">L9–38</span></a
+                  >, as decided in
+                  <a class="ref" href="#" data-ref="openspec:design#d2"
+                    ><svg class="i"><use href="#i-design" /></svg
+                    ><span class="kind">D2</span>Buckets live in Redis</a
+                  >.<button
+                    class="pin resolved"
+                    type="button"
+                    aria-label="Thread from v1, addressed in v2"
+                    id="pinV1"
+                  >
+                    <svg class="i"><use href="#i-check" /></svg>
+                  </button>
+                </p>
+
+                <div class="folded" id="threadV1">
+                  <span class="avatar">ML</span>
+                  <div>
+                    <div>
+                      <span class="who">You</span>
+                      <span class="meta">on v1 · 13 Dec</span>
+                    </div>
+                    <q
+                      >Three replicas means three buckets per key. The real
+                      limit is 3× what the plan says.</q
+                    >
+                    <div class="answer">
+                      <svg class="i"><use href="#i-reply" /></svg
+                      ><span
+                        ><span class="who">claude@buildbox</span> in v2: moved
+                        the buckets to Redis, see D2.
+                        <button class="link" type="button">
+                          Show thread
+                        </button></span
+                      >
+                    </div>
+                  </div>
+                  <span class="state"><s>open</s><b>addressed in v2</b></span>
+                </div>
+
+                <figure
+                  class="figure anchored"
+                  data-cb-target="walk:s2/2"
+                  data-cb-label="Diagram · step 2"
+                >
+                  <div
+                    class="diagram"
+                    id="diagram"
+                    aria-label="How a request is limited"
+                  ></div>
+                  <pre class="diagram-src" id="diagramSrc">
+flowchart TD
+  req(["request with an API key"]) --> limiter["limitByKey takes a token"]
+  limiter <--> store[("Redis buckets")]
+  limiter -->|token left| handler["route handler"]
+  limiter -->|empty| deny["429 + Retry-After"]
+  click limiter href "patch:src/limit/middleware.ts#L18-L31"
+  click store href "patch:src/limit/store.ts#L9-L38"
+  click deny href "spec:rate-limiting#limit-requests-per-key/exceeding-the-limit"</pre
+                  >
+                  <figcaption>
+                    <svg class="i"><use href="#i-node" /></svg>Underlined boxes
+                    open their code or requirement.
+                  </figcaption>
+                </figure>
+
+                <p
+                  class="anchored"
+                  data-cb-target="walk:s2/3"
+                  data-cb-label="¶ 3 · Same bucket"
+                >
+                  Taking a token is one Lua script, so reading the bucket,
+                  refilling it and taking from it happen at once: two replicas
+                  cannot both win the last token. If Redis is unreachable the
+                  store lets requests through for 30 seconds and logs once;
+                  <a class="ref" href="#" data-ref="openspec:design#d3"
+                    ><svg class="i"><use href="#i-design" /></svg
+                    ><span class="kind">D3</span>Fail open, briefly</a
+                  >
+                  explains why a limiter outage should not become an API outage.
+                </p>
+                <a class="next" href="#s3"
+                  ><svg class="i"><use href="#i-right" /></svg>Next:
+                  <b>Tell clients when to come back</b></a
+                >
+              </div>
+            </section>
+
+            <section class="step" id="s3" data-step="3">
+              <div class="step-head">
+                <span class="step-no">3</span>
+                <h2 data-cb-target="walk:s3" data-cb-label="Step 3">
+                  Last, tell clients when to come back
+                </h2>
+              </div>
+              <div class="step-body">
+                <p
+                  class="anchored"
+                  data-cb-target="walk:s3/1"
+                  data-cb-label="¶ 1 · When to come back"
+                >
+                  Every answer now carries <code>RateLimit-Limit</code>,
+                  <code>-Remaining</code> and <code>-Reset</code>
+                  <a
+                    class="ref"
+                    href="#"
+                    data-ref="patch:src/limit/headers.ts#L5-L19"
+                    ><svg class="i"><use href="#i-file-diff" /></svg
+                    ><span class="path">headers.ts</span
+                    ><span class="lines">L5–19</span></a
+                  >, and a 429 adds <code>Retry-After</code> in seconds, as the
+                  scenario
+                  <a
+                    class="ref"
+                    href="#"
+                    data-ref="spec:rate-limiting#limit-requests-per-key/exceeding-the-limit"
+                    ><svg class="i"><use href="#i-spec" /></svg>Exceeding the
+                    limit</a
+                  >
+                  describes. A client that runs out sees this:
+                </p>
+                <pre
+                  class="anchored"
+                  data-cb-target="walk:s3/2"
+                  data-cb-label="Code block · step 3"
+                ><span class="m">HTTP/1.1</span> 429 Too Many Requests
+<span class="h">RateLimit-Limit:</span> 600
+<span class="h">RateLimit-Remaining:</span> 0
+<span class="h">RateLimit-Reset:</span> 1765706532
+<span class="h">Retry-After:</span> 4
+<span class="h">Content-Type:</span> application/json
+
+{"error":"rate_limited","retryAfter":4}</pre>
+                <p
+                  class="anchored"
+                  data-cb-target="walk:s3/3"
+                  data-cb-label="¶ 3 · When to come back"
+                >
+                  The old per-IP middleware and its in-memory map are gone; the
+                  tests for it now run against a fake store with a clock the
+                  test moves by hand.
+                </p>
+              </div>
+            </section>
+
+            <section
+              class="signoff"
+              data-cb-target="walk:end"
+              data-cb-label="End of the walkthrough"
+            >
+              <h3>End of the walkthrough</h3>
+              <p>
+                3 steps, 7 files, 1 open thread. Send your feedback on v2 with a
+                verdict.
+              </p>
+              <div class="row">
+                <button class="btn changes" type="button">
+                  Request changes
+                </button>
+                <button class="btn" type="button">Comment only</button>
+                <button class="btn primary" type="button">
+                  <svg class="i"><use href="#i-check" /></svg>Approve v2
+                </button>
+              </div>
+            </section>
+          </div>
+        </div>
+      </article>
+
+      <aside class="sheet pane" id="pane" aria-label="Reference">
+        <div class="handle" aria-hidden="true"></div>
+        <div class="pane-head">
+          <span class="kind-ico" id="paneIco"
+            ><svg class="i"><use href="#i-file-diff" /></svg
+          ></span>
+          <div class="pane-title">
+            <div class="t" id="paneTitle"></div>
+            <div class="s" id="paneSub"></div>
+          </div>
+          <div class="pane-tools">
+            <button
+              class="btn ghost icon"
+              type="button"
+              aria-label="Copy reference"
+              title="Copy reference"
+              id="copyRef"
+            >
+              <svg class="i"><use href="#i-copy" /></svg>
+            </button>
+            <button
+              class="btn ghost open-tab"
+              type="button"
+              title="Open in its tab"
+            >
+              <svg class="i"><use href="#i-out" /></svg
+              ><span class="label">Open in Changes</span>
+            </button>
+            <button
+              class="btn ghost icon"
+              type="button"
+              aria-label="Close"
+              title="Close (Esc)"
+              id="closePane"
+            >
+              <svg class="i"><use href="#i-x" /></svg>
+            </button>
+          </div>
+        </div>
+        <div id="paneBack"></div>
+        <div class="pane-scroll" id="paneBody"></div>
+      </aside>
+    </main>
+
+    <div class="scrim" id="scrim"></div>
+
+    <div class="mode-banner" role="status">
+      <svg class="i" style="width: 15px; height: 15px">
+        <use href="#i-comment-plus" />
+      </svg>
+      <span
+        ><b>Comment mode</b
+        ><span class="hint-text">
+          · click a part or select text · <kbd>Esc</kbd> to leave</span
+        ></span
+      >
+      <span class="drafts" id="bannerDrafts">No drafts</span>
+      <button type="button" class="send">
+        <svg class="i" style="width: 13px; height: 13px">
+          <use href="#i-send" /></svg
+        >Review and send
+      </button>
+      <button type="button" id="doneBtn">Done</button>
+    </div>
+
+    <div class="target-label" id="targetLabel"></div>
+
+    <div class="composer" id="composer" role="dialog" aria-label="New comment">
+      <div class="composer-head">
+        <svg class="i" style="width: 14px; height: 14px; color: var(--pencil)">
+          <use href="#i-comment-plus" /></svg
+        >On <b id="composerTarget">¶ 1</b>
+      </div>
+      <blockquote id="composerQuote" hidden></blockquote>
+      <textarea
+        id="composerText"
+        placeholder="What is off here? Markdown works."
+      ></textarea>
+      <div class="composer-foot">
+        <span class="hint"><kbd>Ctrl</kbd> + <kbd>Enter</kbd> adds it</span>
+        <button
+          class="btn"
+          type="button"
+          id="composerCancel"
+          style="height: 30px"
+        >
+          Cancel
+        </button>
+        <button
+          class="btn pencil"
+          type="button"
+          id="composerAdd"
+          style="height: 30px"
+        >
+          Add to feedback
+        </button>
+      </div>
+    </div>
+
+    <div class="feedback-bar" id="feedbackBar">
+      <span class="n num" id="draftCount">1</span
+      ><span id="draftText">comment in your feedback</span>
+      <button class="btn" type="button">
+        <svg class="i"><use href="#i-send" /></svg>Review and send
+      </button>
+    </div>
+
+    <script type="module">
+      /* ---------- Sample bundle content (synthetic) ---------- */
+      const REFS = {
+        'patch:src/limit/middleware.ts#L18-L31': {
+          kind: 'diff',
+          title: 'src/limit/middleware.ts',
+          sub: 'Lines 18–31 · new side',
+          meta: ['modified', '+20 −9', 'referenced in 3 places'],
+          hunk: '@@ -1,20 +1,31 @@',
+          range: [18, 31],
+          pin: { line: 28, n: 1 },
+          lines: [
+            [
+              ' ',
+              1,
+              1,
+              "import type { FastifyReply, FastifyRequest } from 'fastify';",
+            ],
+            [
+              '-',
+              2,
+              0,
+              "import { take, type Bucket, type Policy } from './bucket.js';",
+            ],
+            ['+', 0, 2, "import type { Policy } from './bucket.js';"],
+            ['+', 0, 3, "import { rateLimitHeaders } from './headers.js';"],
+            ['+', 0, 4, "import type { BucketStore } from './store.js';"],
+            [' ', 3, 5, ''],
+            [' ', 4, 6, 'export interface LimitOptions {'],
+            ['-', 5, 0, '  readonly buckets?: Map<string, Bucket>;'],
+            ['-', 6, 0, '  readonly policy: Policy;'],
+            ['+', 0, 7, '  readonly store: BucketStore;'],
+            ['+', 0, 8, '  readonly policyFor: (keyId: string) => Policy;'],
+            [' ', 7, 9, '  readonly now?: () => number;'],
+            [' ', 8, 10, '}'],
+            [' ', 9, 11, ''],
+            [
+              '-',
+              10,
+              0,
+              "/** Takes one token per request for the caller's address. */",
+            ],
+            [
+              '-',
+              11,
+              0,
+              'export const limitByIp = (options: LimitOptions) => {',
+            ],
+            [
+              '-',
+              12,
+              0,
+              '  const buckets = options.buckets ?? new Map<string, Bucket>();',
+            ],
+            ['+', 0, 12, '/**'],
+            [
+              '+',
+              0,
+              13,
+              " * Takes one token from the bucket of the caller's API key and",
+            ],
+            [
+              '+',
+              0,
+              14,
+              ' * answers 429 with Retry-After when the bucket is empty.',
+            ],
+            ['+', 0, 15, ' */'],
+            [
+              '+',
+              0,
+              16,
+              'export const limitByKey = (options: LimitOptions) => {',
+            ],
+            [' ', 13, 17, '  const now = options.now ?? Date.now;'],
+            [
+              ' ',
+              14,
+              18,
+              '  return async (request: FastifyRequest, reply: FastifyReply) => {',
+            ],
+            [
+              '-',
+              15,
+              0,
+              '    const result = take(buckets, request.ip, options.policy, now());',
+            ],
+            ['+', 0, 19, '    const keyId = request.apiKey?.id;'],
+            [
+              '+',
+              0,
+              20,
+              '    if (keyId === undefined) return; // auth already answered 401',
+            ],
+            ['+', 0, 21, '    const policy = options.policyFor(keyId);'],
+            [
+              '+',
+              0,
+              22,
+              '    const result = await options.store.take(keyId, policy, now());',
+            ],
+            ['+', 0, 23, ''],
+            [
+              '+',
+              0,
+              24,
+              '    reply.headers(rateLimitHeaders(policy, result));',
+            ],
+            [' ', 16, 25, '    if (result.allowed) return;'],
+            [
+              '-',
+              17,
+              0,
+              "    return reply.code(429).send({ error: 'rate_limited' });",
+            ],
+            ['+', 0, 26, ''],
+            [
+              '+',
+              0,
+              27,
+              '    const seconds = Math.ceil(result.retryAfterMs / 1000);',
+            ],
+            ['+', 0, 28, "    reply.header('Retry-After', seconds);"],
+            [
+              '+',
+              0,
+              29,
+              "    return reply.code(429).send({ error: 'rate_limited', retryAfter: seconds });",
+            ],
+            [' ', 18, 30, '  };'],
+            [' ', 19, 31, '};'],
+          ],
+          thread: {
+            who: 'You',
+            meta: 'line 28 · 10 min ago',
+            quote: "reply.header('Retry-After', seconds);",
+            body: 'Retry-After is seconds from now, but <code>RateLimit-Reset</code> in headers.ts sends an epoch. Pick one unit for both, seconds, as the scenario says, and fix the example in step 3.',
+          },
+          back: [
+            [
+              'i-story',
+              'Step 1 · ¶ 1',
+              '“…takes one token from that key’s bucket”',
+              '#s1',
+            ],
+            [
+              'i-node',
+              'Step 2 · diagram',
+              'Node <b>limitByKey takes a token</b>',
+              '#s2',
+            ],
+            ['i-comment', 'Feedback', 'Your open thread on line 28', '#'],
+          ],
+        },
+        'patch:src/limit/bucket.ts#L8-L30': {
+          kind: 'diff',
+          title: 'src/limit/bucket.ts',
+          sub: 'Lines 8–30 · new side',
+          meta: ['modified', '+14 −11', 'referenced in 1 place'],
+          hunk: '@@ -6,22 +6,25 @@ export interface Policy',
+          range: [8, 30],
+          lines: [
+            [' ', 6, 6, 'export interface Policy {'],
+            [' ', 7, 7, '  readonly perMinute: number;'],
+            ['+', 0, 8, '  readonly burst: number;'],
+            [' ', 8, 9, '}'],
+            [' ', 9, 10, ''],
+            [
+              '-',
+              10,
+              0,
+              '/** Resets the count at the start of each minute. */',
+            ],
+            [
+              '+',
+              0,
+              11,
+              '/** Refills continuously: perMinute tokens spread over the minute. */',
+            ],
+            [
+              ' ',
+              11,
+              12,
+              'export const refill = (bucket: Bucket, policy: Policy, at: number): Bucket => {',
+            ],
+            [
+              '-',
+              12,
+              0,
+              '  if (at - bucket.windowStart < 60_000) return bucket;',
+            ],
+            [
+              '-',
+              13,
+              0,
+              '  return { tokens: policy.perMinute, windowStart: at };',
+            ],
+            ['+', 0, 13, '  const rate = policy.perMinute / 60_000;'],
+            [
+              '+',
+              0,
+              14,
+              '  const tokens = Math.min(policy.burst, bucket.tokens + (at - bucket.at) * rate);',
+            ],
+            ['+', 0, 15, '  return { tokens, at };'],
+            [' ', 14, 16, '};'],
+          ],
+          back: [
+            [
+              'i-story',
+              'Step 1 · ¶ 2',
+              '“The bucket is a plain token bucket”',
+              '#s1',
+            ],
+          ],
+        },
+        'patch:src/limit/store.ts#L9-L38': {
+          kind: 'diff',
+          title: 'src/limit/store.ts',
+          sub: 'Lines 9–38 · new file',
+          meta: ['added', '+52', 'referenced in 2 places'],
+          hunk: '@@ -0,0 +1,52 @@',
+          range: [9, 17],
+          lines: [
+            ['+', 0, 9, 'export interface BucketStore {'],
+            [
+              '+',
+              0,
+              10,
+              '  /** Refills and takes one token in one step; answers what is left. */',
+            ],
+            [
+              '+',
+              0,
+              11,
+              '  take(keyId: string, policy: Policy, at: number): Promise<TakeResult>;',
+            ],
+            ['+', 0, 12, '}'],
+            ['+', 0, 13, ''],
+            [
+              '+',
+              0,
+              14,
+              'export const redisStore = (redis: Redis, log: Logger): BucketStore => {',
+            ],
+            ['+', 0, 15, '  let openUntil = 0;'],
+            ['+', 0, 16, '  return {'],
+            ['+', 0, 17, '    take: async (keyId, policy, at) => {'],
+          ],
+          back: [
+            ['i-story', 'Step 2 · ¶ 1', '“…behind a small BucketStore”', '#s2'],
+            ['i-node', 'Step 2 · diagram', 'Node <b>Redis buckets</b>', '#s2'],
+          ],
+        },
+        'patch:src/limit/headers.ts#L5-L19': {
+          kind: 'diff',
+          title: 'src/limit/headers.ts',
+          sub: 'Lines 5–19 · new file',
+          meta: ['added', '+19', 'referenced in 2 places'],
+          hunk: '@@ -0,0 +1,19 @@',
+          range: [5, 12],
+          lines: [
+            [
+              '+',
+              0,
+              5,
+              'export const rateLimitHeaders = (policy: Policy, result: TakeResult) => ({',
+            ],
+            ['+', 0, 6, "  'RateLimit-Limit': policy.perMinute,"],
+            ['+', 0, 7, "  'RateLimit-Remaining': Math.floor(result.tokens),"],
+            [
+              '+',
+              0,
+              8,
+              "  'RateLimit-Reset': Math.ceil(result.resetAt / 1000),",
+            ],
+            ['+', 0, 9, '});'],
+          ],
+          back: [
+            [
+              'i-story',
+              'Step 3 · ¶ 1',
+              '“Every answer now carries RateLimit-Limit…”',
+              '#s3',
+            ],
+            [
+              'i-comment',
+              'Feedback',
+              'Your open thread on middleware.ts line 28',
+              '#',
+            ],
+          ],
+        },
+        'spec:rate-limiting#limit-requests-per-key': { kind: 'spec' },
+        'spec:rate-limiting#limit-requests-per-key/exceeding-the-limit': {
+          kind: 'spec',
+          lit: true,
+        },
+        'openspec:design#d2': { kind: 'design', d: 2 },
+        'openspec:design#d3': { kind: 'design', d: 3 },
+      };
+
+      const SPEC_HTML = (lit) => `
+  <div class="doc">
+    <span class="op">Added</span>
+    <h3>Requirement: Limit requests per key</h3>
+    <p>The public API <span class="shall">SHALL</span> limit the requests of each API key to the rate of its plan, counted across all replicas, and <span class="shall">SHALL</span> answer a request over the limit with 429 and the seconds until a token is free.</p>
+    <div class="scenario">
+      <h4>Scenario: Within the limit</h4>
+      <dl><dt>WHEN</dt><dd>a standard key sends its 600th request within a minute</dd><dt>THEN</dt><dd>the request is served and <code>RateLimit-Remaining</code> is 0</dd></dl>
+    </div>
+    <div class="scenario ${lit ? 'lit' : ''}">
+      <h4>Scenario: Exceeding the limit</h4>
+      <dl><dt>WHEN</dt><dd>a standard key sends a 601st request within a minute</dd><dt>THEN</dt><dd>the answer is 429 with <code>Retry-After</code> in whole seconds, rounded up</dd></dl>
+    </div>
+  </div>`;
+      const SPEC_BACK = [
+        [
+          'i-story',
+          'Step 1 · ¶ 2',
+          '“…which is what Limit requests per key asks for”',
+          '#s1',
+        ],
+        ['i-node', 'Step 2 · diagram', 'Node <b>429 + Retry-After</b>', '#s2'],
+        [
+          'i-story',
+          'Step 3 · ¶ 1',
+          '“…as the scenario Exceeding the limit describes”',
+          '#s3',
+        ],
+      ];
+      const DESIGN = {
+        2: {
+          title: 'D2 Buckets live in Redis, not in memory',
+          body: '<p>The API runs as three replicas behind one balancer. A bucket in each replica’s memory gives a key three buckets, so the limit a client meets depends on how the balancer spreads it. Redis is already there for sessions; one key per bucket with a 2-minute expiry costs about 80 bytes per active key.</p><p><b>Alternatives.</b> Sticky routing by key (the balancer cannot read the key); a central limiter service (one more thing to run).</p>',
+          back: [
+            ['i-story', 'Step 2 · ¶ 1', '“…as decided in D2”', '#s2'],
+            [
+              'i-comment',
+              'Feedback',
+              'Answers your thread from v1',
+              '#threadV1',
+            ],
+          ],
+        },
+        3: {
+          title: 'D3 Fail open, briefly',
+          body: '<p>When Redis does not answer within 50 ms, the store lets requests through for 30 seconds and logs once per window. A limiter exists to protect the API; turning its outage into an outage of the API inverts that.</p>',
+          back: [
+            [
+              'i-story',
+              'Step 2 · ¶ 3',
+              '“…explains why a limiter outage…”',
+              '#s2',
+            ],
+          ],
+        },
+      };
+
+      /* ---------- A tiny TypeScript colourer for the demo ---------- */
+      const KW = new Set([
+        'import',
+        'type',
+        'from',
+        'export',
+        'interface',
+        'readonly',
+        'const',
+        'let',
+        'return',
+        'async',
+        'await',
+        'if',
+        'new',
+        'undefined',
+      ]);
+      const esc = (s) =>
+        s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      const colour = (src) => {
+        const re =
+          /(\/\/.*$|\/\*\*?.*?(\*\/|$)|^\s*\*.*$)|('(?:[^'\\]|\\.)*')|(\b\d[\d_]*\b)|(\b[A-Za-z_$][\w$]*\b)(\s*\()?|([^\w'\/]+|\/)/g;
+        let out = '';
+        let m;
+        while ((m = re.exec(src)) !== null) {
+          if (m[0] === '') {
+            re.lastIndex++;
+            continue;
+          }
+          if (m[1]) out += `<span class="syn-com">${esc(m[0])}</span>`;
+          else if (m[3]) out += `<span class="syn-str">${esc(m[3])}</span>`;
+          else if (m[4]) out += `<span class="syn-num">${esc(m[4])}</span>`;
+          else if (m[5]) {
+            const w = m[5];
+            const cls = KW.has(w)
+              ? 'syn-kw'
+              : /^[A-Z]/.test(w)
+                ? 'syn-type'
+                : m[6]
+                  ? 'syn-fn'
+                  : '';
+            out += cls ? `<span class="${cls}">${esc(w)}</span>` : esc(w);
+            if (m[6]) out += esc(m[6]);
+          } else out += esc(m[0]);
+        }
+        return out;
+      };
+
+      /* ---------- Context pane ---------- */
+      const $ = (s, r = document) => r.querySelector(s);
+      const paneBody = $('#paneBody');
+      let currentRef = null;
+      const icon = (id) => `<svg class="i"><use href="#${id}"/></svg>`;
+      const backlinks = (list) =>
+        `<div class="backlinks"><h4>Referenced by</h4><ul>${list.map(([ic, where, what, href]) => `<li><a href="${href}" data-jump="${href}">${icon(ic)}<span class="where">${where}</span><span>${what}</span></a></li>`).join('')}</ul></div>`;
+
+      const renderDiff = (r) => {
+        const [a, b] = r.range;
+        const rows = [
+          `<tr class="hunk"><td colspan="4">${esc(r.hunk)}</td></tr>`,
+        ];
+        const inRange = (l) => l[2] >= a && l[2] <= b;
+        r.lines.forEach((l, i) => {
+          const [t, o, n, code] = l;
+          const cls = [t === '+' ? 'add' : t === '-' ? 'del' : 'ctx'];
+          // the range spans every row between its first and last new line, deletions inside included
+          const first = r.lines.findIndex(inRange);
+          const last =
+            r.lines.length - 1 - [...r.lines].reverse().findIndex(inRange);
+          if (i >= first && i <= last) cls.push('in-ref');
+          if (i === first) cls.push('ref-first');
+          if (i === last) cls.push('ref-last');
+          const pinned = r.pin && n === r.pin.line;
+          if (pinned) cls.push('pinned');
+          const label = n
+            ? `Line ${n} · ${r.title.split('/').pop()}`
+            : `Old line ${o} · ${r.title.split('/').pop()}`;
+          rows.push(`<tr class="${cls.join(' ')}" data-cb-target="${r.title}#${n ? 'L' + n : 'old-L' + o}" data-cb-label="${label}">
+      <td class="ln old">${o || ''}</td><td class="ln new">${n ? `<a href="#" title="patch:${r.title}#L${n}">${n}</a>` : ''}</td>
+      <td class="sign">${t === ' ' ? '' : t === '-' ? '−' : '+'}</td>
+      <td class="code" style="padding-left:${code.match(/^ */)[0].length + 2.6}ch;text-indent:-2ch">${colour(code.trimStart()) || ' '}${pinned ? `<span class="gpin"><button class="pin" type="button" aria-label="Open thread ${r.pin.n}" data-toggle-thread>${r.pin.n}</button></span>` : ''}</td></tr>`);
+          if (pinned && r.thread) {
+            const th = r.thread;
+            rows.push(`<tr class="docked" id="dockedThread"><td colspan="4"><div class="thread">
+        <div class="thread-head"><span class="avatar">ML</span><span class="who">${th.who}</span><span class="meta">${th.meta}</span><span class="badge">Open</span></div>
+        <div class="thread-body"><p class="thread-quote">${esc(th.quote)}</p><p>${th.body}</p></div>
+        <div class="thread-actions"><input class="reply" placeholder="Reply…" aria-label="Reply"><button class="btn" type="button">${icon('i-check')}Resolve</button></div>
+      </div></td></tr>`);
+          }
+        });
+        $('#paneBack').innerHTML = backlinks(r.back);
+        return `<div class="file-meta"><span class="kindtag">${r.meta[0]}</span><span class="num">${r.meta[1]}</span></div>
+    <table class="diff" aria-label="Diff of ${r.title}"><colgroup><col class="c-ln c-old"><col class="c-ln"><col class="c-sign"><col></colgroup>${rows.join('')}</table>`;
+      };
+
+      const openRef = (ref, { scroll = true } = {}) => {
+        const r = REFS[ref];
+        if (!r) return;
+        currentRef = ref;
+        document.body.classList.remove('pane-closed');
+        let ico = 'i-file-diff';
+        if (r.kind === 'diff') {
+          $('#paneTitle').textContent = r.title;
+          $('#paneSub').textContent = r.sub;
+          paneBody.innerHTML = renderDiff(r);
+          $('.open-tab .label').textContent = 'Open in Changes';
+        } else if (r.kind === 'spec') {
+          ico = 'i-spec';
+          $('#paneTitle').textContent = 'rate-limiting';
+          $('#paneSub').textContent = r.lit
+            ? 'Requirement · scenario “Exceeding the limit”'
+            : 'Requirement · delta spec';
+          $('#paneBack').innerHTML = backlinks(SPEC_BACK);
+          paneBody.innerHTML = SPEC_HTML(r.lit);
+          $('.open-tab .label').textContent = 'Open in Spec';
+        } else {
+          ico = 'i-design';
+          const d = DESIGN[r.d];
+          $('#paneTitle').textContent = 'design.md';
+          $('#paneSub').textContent = `Decision D${r.d}`;
+          $('#paneBack').innerHTML = backlinks(d.back);
+          paneBody.innerHTML = `<div class="doc"><h3>${d.title}</h3>${d.body}</div>`;
+          $('.open-tab .label').textContent = 'Open in Spec';
+        }
+        $('#paneIco').innerHTML = icon(ico);
+        document
+          .querySelectorAll('.ref')
+          .forEach((el) =>
+            el.setAttribute('aria-expanded', String(el.dataset.ref === ref)),
+          );
+        document
+          .querySelectorAll('.diagram .node')
+          .forEach((n) =>
+            n.classList.toggle('cb-active', n.dataset.ref === ref),
+          );
+        if (scroll) {
+          const first = paneBody.querySelector('tr.ref-first');
+          if (first) {
+            const rows = [...paneBody.querySelectorAll('.diff tr')];
+            const i = rows.indexOf(first);
+            const lead = rows[Math.max(0, i - 3)];
+            paneBody.scrollTop =
+              i <= 4
+                ? 0
+                : lead.offsetTop + paneBody.querySelector('.diff').offsetTop;
+          } else paneBody.scrollTop = 0;
+        }
+      };
+      const closePane = () => {
+        document.body.classList.add('pane-closed');
+        document
+          .querySelectorAll('.ref')
+          .forEach((el) => el.setAttribute('aria-expanded', 'false'));
+        document
+          .querySelectorAll('.diagram .node')
+          .forEach((n) => n.classList.remove('cb-active'));
+        currentRef = null;
+      };
+      $('#closePane').addEventListener('click', closePane);
+      $('#scrim').addEventListener('click', closePane);
+      $('#copyRef').addEventListener(
+        'click',
+        () => currentRef && navigator.clipboard?.writeText(currentRef),
+      );
+
+      document.addEventListener('click', (e) => {
+        if (document.body.classList.contains('commenting')) return;
+        const ref = e.target.closest('.ref');
+        if (ref) {
+          e.preventDefault();
+          openRef(ref.dataset.ref);
+          return;
+        }
+        const jump = e.target.closest('[data-jump]');
+        if (
+          jump &&
+          jump.dataset.jump.startsWith('#') &&
+          jump.dataset.jump.length > 1
+        ) {
+          e.preventDefault();
+          const t = document.querySelector(jump.dataset.jump);
+          t?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+      });
+
+      /* ---------- Mermaid: strict, no own links; nodes linked from the click map (D5) ---------- */
+      const renderDiagram = async () => {
+        const host = $('#diagram');
+        const raw = $('#diagramSrc').textContent;
+        const links = {};
+        const source = raw
+          .split('\n')
+          .filter((line) => {
+            const m = line.match(/^\s*click\s+(\w+)\s+(?:href\s+)?"([^"]+)"/);
+            if (m) {
+              links[m[1]] = m[2];
+              return false;
+            }
+            return true;
+          })
+          .join('\n');
+        try {
+          const { default: mermaid } = await import(
+            'https://cdn.jsdelivr.net/npm/mermaid@12.2.0/dist/mermaid.esm.min.mjs'
+          );
+          mermaid.initialize({
+            startOnLoad: false,
+            securityLevel: 'strict',
+            htmlLabels: false,
+            flowchart: {
+              htmlLabels: false,
+              curve: 'basis',
+              padding: 12,
+              nodeSpacing: 22,
+              rankSpacing: 46,
+            },
+            theme: 'base',
+            themeVariables: {
+              fontFamily: 'Geist Variable, ui-sans-serif, system-ui',
+              fontSize: '14px',
+              primaryColor: '#ffffff',
+              primaryBorderColor: '#c9c9c4',
+              primaryTextColor: '#161616',
+              lineColor: '#8d8d88',
+              secondaryColor: '#f6f6f3',
+              tertiaryColor: '#f2f2ef',
+              edgeLabelBackground: '#ffffff',
+              clusterBkg: '#f6f6f3',
+            },
+          });
+          const { svg } = await mermaid.render('cb-diagram-s2', source);
+          host.innerHTML = svg;
+          host.querySelectorAll('g.node').forEach((g) => {
+            const id = (g.id.match(/flowchart-(\w+)-\d+/) || [])[1];
+            if (!id) return;
+            g.dataset.cbTarget = `walk:s2/2/${id}`;
+            g.dataset.cbLabel = `Node “${g.textContent.trim()}”`;
+            if (links[id]) {
+              g.classList.add('cb-link');
+              g.dataset.ref = links[id];
+              const txt = g.querySelector('text');
+              if (txt) {
+                const bb = txt.getBBox();
+                const ln = document.createElementNS(
+                  'http://www.w3.org/2000/svg',
+                  'line',
+                );
+                ln.setAttribute('class', 'cb-underline');
+                ln.setAttribute('x1', bb.x);
+                ln.setAttribute('x2', bb.x + bb.width);
+                ln.setAttribute('y1', bb.y + bb.height + 1.5);
+                ln.setAttribute('y2', bb.y + bb.height + 1.5);
+                txt.parentNode.append(ln);
+              }
+              g.setAttribute('role', 'link');
+              g.setAttribute('tabindex', '0');
+              g.setAttribute(
+                'aria-label',
+                `${g.textContent.trim()}, opens ${links[id]}`,
+              );
+              const go = () => {
+                if (!document.body.classList.contains('commenting'))
+                  openRef(links[id]);
+              };
+              g.addEventListener('click', go);
+              g.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') go();
+              });
+            }
+            g.classList.toggle('cb-active', links[id] === currentRef);
+          });
+        } catch (err) {
+          host.innerHTML = `<div class="diagram-error">The diagram did not render: ${esc(String(err.message || err))}\n\n${esc(source)}</div>`;
+        }
+      };
+
+      /* ---------- Steps: guide line, rail, j/k ---------- */
+      const steps = [...document.querySelectorAll('.story-body [data-step]')];
+      const names = [
+        'Intro',
+        'A token per key, not per address',
+        'Every replica sees the same bucket',
+        'Tell clients when to come back',
+      ];
+      let stepNow = 1;
+      const markStep = (n) => {
+        stepNow = n;
+        $('#guidePos').textContent = n === 0 ? 'Intro' : `${n} / 3`;
+        $('#guideWhere').textContent = n === 0 ? 'Why this change' : names[n];
+        document
+          .querySelectorAll('.rail a')
+          .forEach(
+            (a) =>
+              a.toggleAttribute('aria-current', Number(a.dataset.step) === n) ||
+              a.removeAttribute('aria-current'),
+          );
+        document.querySelectorAll('.rail a').forEach((a) => {
+          if (Number(a.dataset.step) === n)
+            a.setAttribute('aria-current', 'step');
+        });
+      };
+      const io = new IntersectionObserver(
+        (entries) => {
+          const visible = steps.filter((s) => {
+            const r = s.getBoundingClientRect();
+            return r.top < window.innerHeight * 0.45;
+          });
+          const last = visible[visible.length - 1];
+          if (last) markStep(Number(last.dataset.step));
+        },
+        { threshold: [0, 0.25, 0.5, 1], rootMargin: '0px 0px -40% 0px' },
+      );
+      steps.forEach((s) => io.observe(s));
+      window.addEventListener(
+        'scroll',
+        () => {
+          const visible = steps.filter(
+            (s) => s.getBoundingClientRect().top < window.innerHeight * 0.45,
+          );
+          markStep(
+            visible.length
+              ? Number(visible[visible.length - 1].dataset.step)
+              : 1,
+          );
+        },
+        { passive: true },
+      );
+      const goStep = (n) => {
+        const t = steps.find((s) => Number(s.dataset.step) === n);
+        t?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      };
+      $('#nextStep').addEventListener('click', () =>
+        goStep(Math.min(3, stepNow + 1)),
+      );
+      $('#prevStep').addEventListener('click', () =>
+        goStep(Math.max(0, stepNow - 1)),
+      );
+
+      /* ---------- Version picker ---------- */
+      const pickerBtn = $('#pickerBtn'),
+        pickerMenu = $('#pickerMenu');
+      pickerBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const open = !pickerMenu.classList.contains('open');
+        pickerMenu.classList.toggle('open', open);
+        pickerBtn.setAttribute('aria-expanded', String(open));
+      });
+      document.addEventListener('click', (e) => {
+        if (!e.target.closest('.picker')) {
+          pickerMenu.classList.remove('open');
+          pickerBtn.setAttribute('aria-expanded', 'false');
+        }
+      });
+
+      /* ---------- Comment mode (D9) ---------- */
+      const body = document.body;
+      const label = $('#targetLabel');
+      const composer = $('#composer');
+      let hovered = null,
+        picked = null,
+        drafts = 0;
+      const setMode = (on) => {
+        body.classList.toggle('commenting', on);
+        $('#commentBtn').setAttribute('aria-pressed', String(on));
+        if (!on) {
+          clearHover();
+          closeComposer();
+        }
+      };
+      const clearHover = () => {
+        hovered?.classList.remove('cb-hover');
+        hovered = null;
+        label.classList.remove('show');
+      };
+      const placeLabel = (el) => {
+        const r = el.getBoundingClientRect();
+        label.textContent = el.dataset.cbLabel || 'Part';
+        label.style.left = `${r.left + window.scrollX - 3}px`;
+        label.style.top = `${r.top + window.scrollY - 4}px`;
+        label.classList.add('show');
+      };
+      const targetOf = (node) => node?.closest?.('[data-cb-target]');
+      document.addEventListener('mouseover', (e) => {
+        if (
+          !body.classList.contains('commenting') ||
+          composer.contains(e.target)
+        )
+          return;
+        const t = targetOf(e.target);
+        if (t === hovered) return;
+        clearHover();
+        if (t && t.closest('.sheet')) {
+          hovered = t;
+          t.classList.add('cb-hover');
+          placeLabel(t);
+        }
+      });
+      const openComposer = (t, quote) => {
+        picked?.classList.remove('picked');
+        picked = t;
+        $('#composerTarget').textContent = t.dataset.cbLabel || 'Part';
+        const q = $('#composerQuote');
+        q.hidden = !quote;
+        q.textContent = quote || '';
+        const r = t.getBoundingClientRect();
+        const w = Math.min(380, window.innerWidth - 24);
+        composer.style.left = `${Math.max(12, Math.min(r.left + window.scrollX, window.scrollX + window.innerWidth - w - 16))}px`;
+        composer.style.top = `${r.bottom + window.scrollY + 10}px`;
+        composer.classList.add('open');
+        $('#composerText').value = '';
+        setTimeout(() => $('#composerText').focus({ preventScroll: true }), 0);
+      };
+      const closeComposer = () => {
+        composer.classList.remove('open');
+        picked?.classList.remove('picked');
+      };
+      document.addEventListener(
+        'click',
+        (e) => {
+          if (
+            !body.classList.contains('commenting') ||
+            composer.contains(e.target) ||
+            e.target.closest('.mode-banner, .head-actions, .appbar, .tabs')
+          )
+            return;
+          const t = targetOf(e.target);
+          if (!t || !t.closest('.sheet')) return;
+          if (!e.altKey) {
+            e.preventDefault();
+            e.stopPropagation();
+          }
+          const sel = window.getSelection();
+          const text = sel && !sel.isCollapsed ? sel.toString().trim() : '';
+          if (
+            text &&
+            targetOf(sel.anchorNode?.parentElement) !==
+              targetOf(sel.focusNode?.parentElement)
+          )
+            return;
+          openComposer(t, text);
+        },
+        true,
+      );
+      const addDraft = () => {
+        if (!picked) return;
+        drafts += 1;
+        const pin = document.createElement('button');
+        pin.className = 'pin draft';
+        pin.type = 'button';
+        pin.textContent = String(1 + drafts);
+        pin.setAttribute('aria-label', 'Draft comment');
+        if (picked.tagName === 'TR') {
+          const cell = picked.querySelector('td.code');
+          cell.style.position = 'relative';
+          const s = document.createElement('span');
+          s.className = 'gpin';
+          s.append(pin);
+          cell.append(s);
+        } else {
+          picked.classList.add('anchored');
+          picked.append(pin);
+        }
+        closeComposer();
+        $('#feedbackBar').classList.add('show');
+        $('#draftCount').textContent = String(drafts);
+        $('#draftText').textContent =
+          drafts === 1
+            ? 'comment in your feedback'
+            : 'comments in your feedback';
+        $('#bannerDrafts').textContent =
+          `${drafts} draft${drafts === 1 ? '' : 's'}`;
+        $('.mode-banner').classList.add('has-drafts');
+      };
+      $('#composerAdd').addEventListener('click', addDraft);
+      $('#composerCancel').addEventListener('click', closeComposer);
+      $('#composerText').addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) addDraft();
+      });
+      $('#commentBtn').addEventListener('click', () =>
+        setMode(!body.classList.contains('commenting')),
+      );
+      $('#doneBtn').addEventListener('click', () => setMode(false));
+
+      /* Outside comment mode, a pin toggles its thread */
+      document.addEventListener('click', (e) => {
+        if (e.target.closest('[data-toggle-thread]')) {
+          const d = $('#dockedThread');
+          if (d) d.hidden = !d.hidden;
+        }
+        if (e.target.closest('#pinV1'))
+          $('#threadV1').scrollIntoView({
+            behavior: 'smooth',
+            block: 'center',
+          });
+      });
+
+      /* ---------- Keyboard (D12) ---------- */
+      document.addEventListener('keydown', (e) => {
+        if (e.target.closest('input, textarea, [contenteditable]')) {
+          if (e.key === 'Escape') {
+            closeComposer();
+            e.target.blur();
+          }
+          return;
+        }
+        if (e.metaKey || e.ctrlKey || e.altKey) return;
+        if (e.key === 'c') setMode(!body.classList.contains('commenting'));
+        else if (e.key === 'Escape') {
+          if (composer.classList.contains('open')) closeComposer();
+          else if (pickerMenu.classList.contains('open'))
+            pickerMenu.classList.remove('open');
+          else if (
+            !body.classList.contains('pane-closed') &&
+            !body.classList.contains('commenting')
+          )
+            closePane();
+          else setMode(false);
+        } else if (e.key === 'j') goStep(Math.min(3, stepNow + 1));
+        else if (e.key === 'k') goStep(Math.max(0, stepNow - 1));
+        else if (e.key === 'v') pickerBtn.click();
+      });
+
+      /* ---------- Start ---------- */
+      const params = new URLSearchParams(location.search);
+      const phone = matchMedia('(max-width: 760px)').matches;
+      openRef(params.get('ref') || 'patch:src/limit/middleware.ts#L18-L31');
+      if (params.get('pane') === 'closed' || (phone && !params.get('ref')))
+        closePane();
+      await renderDiagram();
+      if (params.get('demo') === 'comment') {
+        document.body.classList.add('still');
+        setMode(true);
+        const intro = document.querySelector('[data-cb-target="walk:intro/1"]');
+        openComposer(
+          intro,
+          'one client could send three times the limit by landing on all three replicas',
+        );
+        intro.classList.add('picked');
+        $('#composerText').value =
+          'Is that measured or worked out? If you have the numbers from the incident, link them here.';
+        const line = document.querySelector(
+          '#paneBody tr[data-cb-target$="#L22"]',
+        );
+        line.classList.add('cb-hover');
+        placeLabel(line);
+        drafts = 1;
+        $('#bannerDrafts').textContent = '1 draft';
+        $('.mode-banner').classList.add('has-drafts');
+        const p2 = document.querySelector('[data-cb-target="walk:s1/2"]');
+        const pin = document.createElement('button');
+        pin.className = 'pin draft';
+        pin.textContent = '2';
+        pin.type = 'button';
+        p2.append(pin);
+        $('#feedbackBar').classList.add('show');
+      }
+    </script>
+  </body>
+</html>

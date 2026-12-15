@@ -1,0 +1,82 @@
+diff --git a/openspec/changes/add-name/design.md b/openspec/changes/add-name/design.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..fc96e89f01a551fe37d50acb06a31f12b2a074c7
+--- /dev/null
++++ b/openspec/changes/add-name/design.md
+@@ -0,0 +1,12 @@
++# Design: greet someone by name
++
++## Decisions
++
++### D1 A missing value falls back
++
++`--name` without a value greets the world, as if no name was given: a script that passes an unset variable
++keeps working.
++
++## Open Questions
++
++- Decided: an empty name falls back to the world too.
+diff --git a/openspec/changes/add-name/proposal.md b/openspec/changes/add-name/proposal.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..62fbc65ec814201b20e5eae11cb92adb41a85bf5
+--- /dev/null
++++ b/openspec/changes/add-name/proposal.md
+@@ -0,0 +1,9 @@
++# Proposal: greet someone by name
++
++## Why
++
++`hello` can only greet the world.
++
++## What Changes
++
++- `hello --name <name>` greets that name.
+diff --git a/openspec/changes/add-name/specs/greeting/spec.md b/openspec/changes/add-name/specs/greeting/spec.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..3b0608bdf9efd1117b7ea95e550956198088eda3
+--- /dev/null
++++ b/openspec/changes/add-name/specs/greeting/spec.md
+@@ -0,0 +1,15 @@
++## ADDED Requirements
++
++### Requirement: Greet by name
++
++`hello --name <name>` SHALL greet that name; without it, it SHALL greet the world.
++
++#### Scenario: A name
++
++- **WHEN** `hello --name Ada` runs
++- **THEN** it prints `Hello, Ada`
++
++#### Scenario: No name
++
++- **WHEN** `hello` runs
++- **THEN** it prints `Hello, world`
+diff --git a/openspec/changes/add-name/tasks.md b/openspec/changes/add-name/tasks.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..8dfbc45018602e3db5d3b65695a78057d15d7ec3
+--- /dev/null
++++ b/openspec/changes/add-name/tasks.md
+@@ -0,0 +1,6 @@
++# Tasks
++
++## 1. The option
++
++- [x] 1.1 `greet` takes an optional name.
++- [x] 1.2 `main` reads `--name`.
+diff --git a/src/greet.ts b/src/greet.ts
+index a18d0ad7e3004d4bd6ff5fbc6a6d64af428cb1ee..d677faa301f77c5a5ed7d051c012e7113ea9b0ec 100644
+--- a/src/greet.ts
++++ b/src/greet.ts
+@@ -1,5 +1,8 @@
+-export const greet = (): string => 'Hello, world';
++export const greet = (name?: string): string =>
++  `Hello, ${name || 'world'}`;
+ 
+-export const main = (): void => {
+-  console.log(greet());
++export const main = (argv: readonly string[]): void => {
++  const index = argv.indexOf('--name');
++  const name = index === -1 ? undefined : argv[index + 1];
++  console.log(greet(name));
+ };

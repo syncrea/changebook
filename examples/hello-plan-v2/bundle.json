@@ -1,0 +1,70 @@
+{
+  "format": 2,
+  "phase": "build",
+  "id": "add-name",
+  "version": 2,
+  "title": "Greet someone by name",
+  "summary": "`hello --name Ada` greets Ada; without `--name` it still greets the world.",
+  "repo": {
+    "name": "hello",
+    "branch": "feat/name"
+  },
+  "base": "70b23c0cb2aa138a1845820254e440dc823aef42",
+  "head": "96d4e55b63e014137c1a9b0944842c1e9603479d",
+  "author": "claude (example session)",
+  "status": "in-review",
+  "openspec": "add-name",
+  "createdAt": "2026-12-15T10:02:00Z",
+  "versionNote": "Built as planned; an empty name falls back to the world, as recommended.",
+  "files": [
+    {
+      "path": "openspec/changes/add-name/design.md",
+      "change": "added",
+      "additions": 12,
+      "deletions": 0,
+      "binary": false,
+      "before": false,
+      "after": true
+    },
+    {
+      "path": "openspec/changes/add-name/proposal.md",
+      "change": "added",
+      "additions": 9,
+      "deletions": 0,
+      "binary": false,
+      "before": false,
+      "after": true
+    },
+    {
+      "path": "openspec/changes/add-name/specs/greeting/spec.md",
+      "change": "added",
+      "additions": 15,
+      "deletions": 0,
+      "binary": false,
+      "before": false,
+      "after": true
+    },
+    {
+      "path": "openspec/changes/add-name/tasks.md",
+      "change": "added",
+      "additions": 6,
+      "deletions": 0,
+      "binary": false,
+      "before": false,
+      "after": true
+    },
+    {
+      "path": "src/greet.ts",
+      "change": "modified",
+      "additions": 6,
+      "deletions": 3,
+      "binary": false,
+      "before": true,
+      "after": true
+    }
+  ],
+  "tool": {
+    "name": "changebook",
+    "version": "0.2.0"
+  }
+}

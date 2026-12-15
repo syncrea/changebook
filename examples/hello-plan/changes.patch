@@ -1,0 +1,69 @@
+diff --git a/openspec/changes/add-name/design.md b/openspec/changes/add-name/design.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..e06a1a882b1e3cd99ea019c2b46b583ec9659d0b
+--- /dev/null
++++ b/openspec/changes/add-name/design.md
+@@ -0,0 +1,15 @@
++# Design: greet someone by name
++
++## Decisions
++
++### D1 A missing value falls back
++
++`--name` without a value greets the world, as if no name was given: a script that passes an unset variable
++keeps working.
++
++## Open Questions
++
++- Should an empty name (`--name ""`) fall back to the world too? I'd fall back: an empty value is almost always a
++  script passing an unset variable.
++  - (\*) Yes, fall back
++  - ( ) No, greet the empty name
+diff --git a/openspec/changes/add-name/proposal.md b/openspec/changes/add-name/proposal.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..62fbc65ec814201b20e5eae11cb92adb41a85bf5
+--- /dev/null
++++ b/openspec/changes/add-name/proposal.md
+@@ -0,0 +1,9 @@
++# Proposal: greet someone by name
++
++## Why
++
++`hello` can only greet the world.
++
++## What Changes
++
++- `hello --name <name>` greets that name.
+diff --git a/openspec/changes/add-name/specs/greeting/spec.md b/openspec/changes/add-name/specs/greeting/spec.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..3b0608bdf9efd1117b7ea95e550956198088eda3
+--- /dev/null
++++ b/openspec/changes/add-name/specs/greeting/spec.md
+@@ -0,0 +1,15 @@
++## ADDED Requirements
++
++### Requirement: Greet by name
++
++`hello --name <name>` SHALL greet that name; without it, it SHALL greet the world.
++
++#### Scenario: A name
++
++- **WHEN** `hello --name Ada` runs
++- **THEN** it prints `Hello, Ada`
++
++#### Scenario: No name
++
++- **WHEN** `hello` runs
++- **THEN** it prints `Hello, world`
+diff --git a/openspec/changes/add-name/tasks.md b/openspec/changes/add-name/tasks.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..9f4c95d2a04b7b40b352f177524d5c52b57356fc
+--- /dev/null
++++ b/openspec/changes/add-name/tasks.md
+@@ -0,0 +1,6 @@
++# Tasks
++
++## 1. The option
++
++- [ ] 1.1 `greet` takes an optional name.
++- [ ] 1.2 `main` reads `--name`.

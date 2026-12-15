@@ -1,0 +1,14 @@
+{
+  "name": "changebook",
+  "description": "changebook: coding agents publish their changes as changebooks for your review",
+  "owner": {
+    "name": "Syncrea"
+  },
+  "plugins": [
+    {
+      "name": "changebook",
+      "source": "./plugin",
+      "description": "Publish changes as changebooks (walkthrough, diagrams, patch, OpenSpec) for the owner's review and work through the feedback; ships the changebook CLI"
+    }
+  ]
+}

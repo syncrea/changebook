@@ -1,0 +1,28 @@
+# compiled output
+dist
+out-tsc
+.nx/*
+!.nx/version-plans/
+tmp/
+
+# dependencies
+node_modules
+
+# data of a local server, bundles in work
+data/
+# (the web's data layer is code)
+!apps/web/src/app/data/
+.changebook/
+
+# editors and the system
+.idea/
+.vscode/*
+!.vscode/extensions.json
+.DS_Store
+*.log
+
+# agents' worktrees
+.claude/worktrees/
+.angular/
+test-output/
+apps/e2e/shots/
