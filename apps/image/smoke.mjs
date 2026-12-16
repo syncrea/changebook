@@ -46,7 +46,21 @@ const check = (condition, message) => {
 
 /** Fetches and throws unless the status is `expected`. */
 const expectStatus = async (url, init, expected, what) => {
-  const answer = await fetch(url, init);
+  let answer;
+  try {
+    answer = await fetch(url, init);
+  } catch (error) {
+    // fetch says only "fetch failed"; the cause names what happened (a reset, a refused connection, a timeout).
+    const cause = error instanceof Error ? error.cause : undefined;
+    const detail =
+      cause instanceof Error
+        ? `${'code' in cause ? `${String(cause.code)}: ` : ''}${cause.message}`
+        : '';
+    throw new Error(
+      `${what}: ${error instanceof Error ? error.message : String(error)}${detail ? ` (${detail})` : ''}`,
+      { cause: error },
+    );
+  }
   if (answer.status !== expected) {
     const text = await answer.text().catch(() => '');
     throw new Error(
@@ -399,6 +413,17 @@ const checkLargeChange = async (base, token, container) => {
     );
     step(
       `read back version 2, the thread, the comparison; memory ${memoryUse(container)}`,
+    );
+  } catch (error) {
+    // What the container did matters more than the request that noticed it: its state and its last words.
+    const state = spawnSync(
+      'docker',
+      ['inspect', '--format', '{{json .State}}', container],
+      { encoding: 'utf8' },
+    ).stdout.trim();
+    throw new Error(
+      `${error instanceof Error ? error.message : String(error)}\ncontainer state: ${state}\n${containerLogs(container, '--tail', '40')}`,
+      { cause: error },
     );
   } finally {
     rmSync(work, { recursive: true, force: true });
