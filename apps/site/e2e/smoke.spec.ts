@@ -75,6 +75,7 @@ for (const route of ROUTES) {
 test('the home page carries its sections and screenshots', async ({ page }) => {
   await page.goto(BASE);
   for (const name of [
+    'Do you often push changes just to see your diff?',
     'Verifying is where the work went',
     'Made for reviews, not for reading files',
     'The web, as it is',
@@ -82,6 +83,12 @@ test('the home page carries its sections and screenshots', async ({ page }) => {
   ])
     await expect(page.getByRole('heading', { level: 2, name })).toBeVisible();
   await expect(page.locator('#screenshots img')).toHaveCount(4);
+  // The hook opens the problem band, before the argument about verifying.
+  const problem = page.locator('#problem h2');
+  await expect(problem.first()).toHaveText(
+    'Do you often push changes just to see your diff?',
+  );
+  await expect(problem).toHaveCount(2);
 });
 
 for (const path of [BASE, `${BASE}get-started/`])

@@ -94,7 +94,25 @@ const SHOTS = [
     <div class="wrap split">
       <div class="split-head">
         <span class="eyebrow">The problem</span>
-        <h2 id="problem-title">Verifying is where the work went</h2>
+        <h2 id="problem-title">Do you often push changes just to see your diff?</h2>
+      </div>
+      <div class="prose">
+        <p class="big">
+          Many developers do: push to CI and open a draft pull request or merge request, sometimes a regular one, only to
+          look at their own work as a diff. It is a decent view. But that is not what a pull request is for: it asks
+          others to review and merge a change; it is not the place to review your own.
+        </p>
+        <p>
+          With coding agents, that final look of your own matters more and more: before a change goes to anyone else, you
+          have to understand what your agent built and stand behind it. The tools for it are thin. A pull request gives
+          you a description, not a story; the explanation does not link to the code it talks about; and a long diff, file
+          after file, is messy and hard to review.
+        </p>
+      </div>
+    </div>
+    <div class="wrap split split-next">
+      <div class="split-head">
+        <h2 id="verify-title">Verifying is where the work went</h2>
       </div>
       <div class="prose">
         <p class="big">
@@ -103,13 +121,13 @@ const SHOTS = [
           result: you can only stand behind a change you understand.
         </p>
         <p>
-          The usual tools were not made for it. A Markdown summary in the repository, a diff in a pull request and your
-          own digging through the code leave you to put the story together yourself, and your feedback goes back to the
-          agent by copy and paste.
+          A Markdown summary in the repository, a diff and your own digging through the code leave you to put the story
+          together yourself, and your feedback goes back to the agent by copy and paste.
         </p>
         <p>
-          changebook is a place made for that review: detailed and focused, with the agent's explanation and its
-          evidence side by side, and your comments going straight back to the agent.
+          changebook is the place for that final review, before anything goes to a pull request: the agent's story and
+          its evidence side by side, every explanation linked to the code it talks about, and your comments going
+          straight back to the agent.
         </p>
       </div>
     </div>
@@ -347,6 +365,12 @@ const SHOTS = [
     grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
     gap: 24px 48px;
   }
+  /* A second row in the same band: the problem, then why it matters. */
+  .split-next {
+    margin-top: 64px;
+    padding-top: 40px;
+    border-top: 1px solid var(--color-hairline);
+  }
   .split-head h2 {
     margin: 0;
     font-size: 28px;
@@ -481,6 +505,10 @@ const SHOTS = [
     .split-head h2,
     .section-head h2 {
       font-size: 24px;
+    }
+    .split-next {
+      margin-top: 40px;
+      padding-top: 32px;
     }
     .big {
       font-size: 17px;
