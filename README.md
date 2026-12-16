@@ -4,6 +4,14 @@ Review what your coding agents changed the way you would like a colleague to sho
 diagrams, the patch, the touched code and the spec behind it, in one place where you read, click through and comment.
 Your agents pick up the comments, answer them and publish the next version.
 
+The two biggest issues with AI-generated work are **ownership** and **verification**: by our estimate, around 70% of
+the effort now goes into verifying what agents produced, and that is also how you come to own it. changebook is made
+for that review, in place of a Markdown file in the repository and some code checked on your own: guided journeys
+through a change (or through a plan, before it is built), feedback that goes back to the agent by itself, every version
+with its feedback rounds, kept so you can come back to it, and exactly what changed between versions.
+
+Website: [syncrea.ch/changebook](https://syncrea.ch/changebook)
+
 ![The change view: a walkthrough step by step, a decision of the design open beside it](docs/design/look-and-feel/shots/e/1280x800.png)
 
 ## What it is

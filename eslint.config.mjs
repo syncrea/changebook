@@ -53,6 +53,7 @@ export default defineConfig(
     '**/test-output/',
     '**/coverage/',
     '**/.angular/',
+    '**/.astro/',
     '**/*.d.ts',
     '**/*.d.mts',
     '.nx/',

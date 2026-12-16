@@ -26,3 +26,7 @@ data/
 .angular/
 test-output/
 apps/e2e/shots/
+# the website's generated types and Playwright's output
+apps/site/.astro/
+apps/site/test-results/
+apps/site/playwright-report/

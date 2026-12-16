@@ -16,8 +16,8 @@ import { join, matchesGlob } from 'node:path';
 import { parseArgs } from 'node:util';
 
 const RELEASED = 'changebook';
-/** The projects whose changes people never see on their own (the end-to-end check). */
-const NOT_SHIPPED = new Set(['e2e']);
+/** The projects whose changes people never see on their own (the end-to-end check, the website). */
+const NOT_SHIPPED = new Set(['e2e', 'site']);
 
 const { values } = parseArgs({
   options: { base: { type: 'string', default: 'main' } },

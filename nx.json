@@ -25,7 +25,7 @@
           "watchDepsName": "watch-deps"
         }
       },
-      "exclude": ["apps/web/*"]
+      "exclude": ["apps/web/*", "apps/site/*"]
     },
     {
       "plugin": "@nx/vitest",

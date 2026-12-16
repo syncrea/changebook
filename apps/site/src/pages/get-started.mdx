@@ -1,0 +1,59 @@
+---
+layout: ../layouts/GuideLayout.astro
+title: Get started
+description: Run the changebook server on your machine, give your coding agent the skill, and review your first change.
+---
+
+You need Node 24 and a coding agent. The server runs on your machine; your agent on the same machine finds it by
+itself.
+
+## 1. Run the server
+
+```bash
+npx -y @syncrea/changebook serve
+```
+
+Or install the command once with `npm i -g @syncrea/changebook` and run `changebook serve`. The server listens on
+`127.0.0.1:4380`, keeps its data in `~/.local/share/changebook` and makes its own passphrase, so there is nothing to set
+up.
+
+## 2. Open the web
+
+`serve` prints a login link that logs you in once, within 10 minutes. In its terminal, `l` prints a new link, `o` opens
+the browser logged in and `q` stops. From another terminal, `changebook open` does the same.
+
+## 3. Give your agent the skill
+
+In Claude Code, install the plugin; it brings the skill and the `changebook` command:
+
+```text
+/plugin marketplace add syncrea/changebook
+/plugin install changebook@changebook
+```
+
+Codex, Copilot, VS Code, Cursor and other agents get the skill their own way and the command from npm;
+[docs/agents.md](https://github.com/syncrea/changebook/blob/main/docs/agents.md) has the steps for each, and how
+each one waits for your review.
+
+An agent elsewhere (in a container, on another machine) needs a token: start `serve` with `--host` on an address it can
+reach, run `changebook token --name <agent>` and give the agent the two lines it prints, `CHANGEBOOK_URL` and
+`CHANGEBOOK_TOKEN`.
+
+## 4. Ask for a changebook
+
+Ask your agent for a changebook of the change it just made ("publish this for my review"), or for its plan before it
+starts building. Read the walkthrough, comment in comment mode (`c`), and send your review. The agent answers every
+thread and publishes the next version.
+
+## Prefer a container?
+
+The image `ghcr.io/syncrea/changebook` runs the same server.
+[docs/self-hosting.md](https://github.com/syncrea/changebook/blob/main/docs/self-hosting.md) has `docker run`, Compose,
+the variables, backups and updates. It is made for your machine or your private network, not for the internet.
+
+## More
+
+- [The README](https://github.com/syncrea/changebook#readme): what a changebook holds and how the pieces fit.
+- [The skill](https://github.com/syncrea/changebook/blob/main/plugin/skills/changebook/SKILL.md): what the agent does,
+  step by step.
+- [The issues](https://github.com/syncrea/changebook/issues): questions, bugs and ideas.

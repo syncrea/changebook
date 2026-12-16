@@ -1,0 +1,26 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { withBase } from '../lib/site';
+---
+
+<BaseLayout title="Not found">
+  <div class="wrap missing">
+    <div class="sheet prose">
+      <h1>This page is not in the book.</h1>
+      <p>The address may have changed. <a href={withBase('')}>Start from the home page</a>.</p>
+    </div>
+  </div>
+</BaseLayout>
+
+<style>
+  .missing {
+    padding-top: 32px;
+  }
+  h1 {
+    margin: 0 0 12px;
+    font-size: 26px;
+    line-height: 1.2;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+  }
+</style>
