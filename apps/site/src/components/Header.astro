@@ -1,0 +1,71 @@
+---
+import { NAV, withBase } from '../lib/site';
+import Wordmark from './Wordmark.astro';
+
+/** Whether a navigation entry is the page shown, for `aria-current`. */
+const current = (href: string): boolean =>
+  !href.startsWith('http') && Astro.url.pathname.replace(/\/?$/, '/') === withBase(href);
+---
+
+<header class="appbar">
+  <div class="inner">
+    <a class="home" href={withBase('')} aria-label="changebook, home"><Wordmark /></a>
+    <nav aria-label="Site">
+      {
+        NAV.map((item) =>
+          item.href.startsWith('http') ? (
+            <a href={item.href}>{item.label}</a>
+          ) : (
+            <a href={withBase(item.href)} aria-current={current(item.href) ? 'page' : undefined}>
+              {item.label}
+            </a>
+          ),
+        )
+      }
+    </nav>
+  </div>
+</header>
+
+<style>
+  /* The app bar of the web: the notebook's spine, the one dark surface. */
+  .appbar {
+    background: var(--color-ink);
+    color: var(--color-bar-text);
+  }
+  .inner {
+    max-width: calc(var(--page) + 2 * var(--gutter));
+    margin: 0 auto;
+    padding: 0 var(--gutter);
+    height: 48px;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+  .home {
+    color: #fff;
+    text-decoration: none;
+  }
+  nav {
+    margin-left: auto;
+    display: flex;
+    gap: 4px;
+    font-size: 13.5px;
+  }
+  nav a {
+    color: var(--color-bar-text);
+    text-decoration: none;
+    padding: 4px 8px;
+    border-radius: var(--radius-small);
+  }
+  nav a:hover,
+  nav a[aria-current='page'] {
+    color: #fff;
+  }
+  nav a[aria-current='page'] {
+    text-decoration: underline;
+    text-underline-offset: 6px;
+  }
+  .appbar :focus-visible {
+    outline-color: #fff;
+  }
+</style>

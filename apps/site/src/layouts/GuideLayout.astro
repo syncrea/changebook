@@ -1,0 +1,42 @@
+---
+import BaseLayout from './BaseLayout.astro';
+
+/** A guide page written in MDX: its frontmatter names the title and the description. */
+interface Props {
+  readonly frontmatter: { readonly title: string; readonly description: string };
+}
+
+const { frontmatter } = Astro.props;
+---
+
+<BaseLayout title={frontmatter.title} description={frontmatter.description}>
+  <div class="wrap guide">
+    <article class="sheet">
+      <div class="prose">
+        <h1>{frontmatter.title}</h1>
+        <slot />
+      </div>
+    </article>
+  </div>
+</BaseLayout>
+
+<style>
+  .guide {
+    padding-top: 32px;
+  }
+  h1 {
+    margin: 0 0 12px;
+    font-size: 32px;
+    line-height: 1.2;
+    font-weight: 600;
+    letter-spacing: -0.024em;
+  }
+  @media (max-width: 760px) {
+    .guide {
+      padding-top: 12px;
+    }
+    h1 {
+      font-size: 26px;
+    }
+  }
+</style>
