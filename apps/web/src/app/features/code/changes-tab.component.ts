@@ -18,6 +18,7 @@ import { ReferenceService } from '../../data/reference.service';
 import { placedTarget, ThreadsStore } from '../../data/threads.store';
 import { VersionStore } from '../../data/version.store';
 import { ButtonDirective } from '../../shared/button.directive';
+import { FieldDirective } from '../../shared/field.directive';
 import {
   dockedThreads,
   lineCoverage,
@@ -36,11 +37,14 @@ import { ShortcutRegistry } from '../../shared/shortcuts';
 import { Toasts } from '../../shared/toasts';
 import {
   estimatedHeight,
+  filesByStep,
   markedLines,
+  NOT_IN_STORY,
   openThreadsByFile,
   placeOf,
   startsCollapsed,
   stepFile,
+  stepFilter,
 } from './changes';
 import { FileDiffComponent } from './file-diff.component';
 import { contextTree, fileTree, treeOrder } from './file-tree';
@@ -81,12 +85,16 @@ interface FileDocked {
  * (Shift extends it on the same side) and keeps it in the URL (`?at=`), so "Copy reference" on the file copies it
  * and the link opens here again; `?at=` from elsewhere ("Open in Changes", a deep link) scrolls to its lines and
  * marks them. `j`/`k` go to the next and previous file. The tree's group "Referenced, unchanged" lists the files
- * the story refers to that the change does not touch (add-plan-phase D6); they open whole in the pane.
+ * the story refers to that the change does not touch (add-plan-phase D6); they open whole in the pane. A step
+ * filter (`?step=`) shows only the files one walkthrough step refers to, or those no step refers to (`?step=none`);
+ * the first 50 of them start open, and the files it hides are neither rendered nor loaded. Going to a file outside
+ * the filter (`?at=`, `?thread=`) shows all files again first.
  */
 @Component({
   selector: 'app-changes-tab',
   imports: [
     ButtonDirective,
+    FieldDirective,
     FileDiffComponent,
     FileTreeComponent,
     IconComponent,
@@ -107,6 +115,33 @@ interface FileDocked {
         >
           <app-icon name="folder" class="size-3.5" />Files
         </button>
+        @if (storySteps().length > 0) {
+          <label class="sr-only" for="changes-step">Show the files of</label>
+          <select
+            id="changes-step"
+            appField
+            class="max-w-full min-w-0 pr-2 @4xl:max-w-96"
+            (change)="pickStep($any($event.target).value)"
+          >
+            <option value="" [selected]="stepValue() === ''">
+              All changes ({{ files().length }})
+            </option>
+            @for (step of storySteps(); track step.slug) {
+              <option
+                [value]="step.slug"
+                [selected]="stepValue() === step.slug"
+              >
+                {{ step.label }} ({{ step.files.length + step.context.length }})
+              </option>
+            }
+            <option
+              [value]="notInStory"
+              [selected]="stepValue() === notInStory"
+            >
+              Not in the story ({{ untold().length }})
+            </option>
+          </select>
+        }
         <p class="m-0 text-note text-graphite">
           {{ summary().files }}
           <span class="ml-1 font-mono tabular-nums">
@@ -189,7 +224,13 @@ interface FileDocked {
             />
           } @empty {
             <p class="sheet m-0 px-6 py-8 text-ui text-mist">
-              This version changes no files.
+              @if (filter() === null) {
+                This version changes no files.
+              } @else if (stepValue() === notInStory) {
+                The story refers to every file this version changes.
+              } @else {
+                This step refers to no changed file, only to unchanged ones.
+              }
             </p>
           }
         </div>
@@ -230,7 +271,29 @@ export class ChangesTabComponent {
   /** Files whose body has rendered: their gutter bars and docked threads are worked out. */
   readonly #rendered = signal<ReadonlySet<string>>(new Set());
 
-  readonly #files = computed(() => this.version.index()?.files ?? []);
+  readonly notInStory = NOT_IN_STORY;
+  /** Every touched file of the version. */
+  readonly files = computed(() => this.version.index()?.files ?? []);
+  /** The files each walkthrough step refers to, and those none refers to. */
+  readonly #story = computed(() => {
+    const index = this.version.index();
+    return index === null ? { steps: [], untold: [] } : filesByStep(index);
+  });
+  readonly storySteps = computed(() => this.#story().steps);
+  readonly untold = computed(() => this.#story().untold);
+  /** The files the step filter shows, or null for all. */
+  readonly filter = computed(() => stepFilter(this.#story(), this.refs.step()));
+  /** The option the step filter shows: `''` for all changes. */
+  readonly stepValue = computed(() =>
+    this.filter() === null ? '' : (this.refs.step() ?? ''),
+  );
+  /** The touched files shown: all, or the step filter's. */
+  readonly #files = computed(() => {
+    const filter = this.filter();
+    if (filter === null) return this.files();
+    const shown = new Set(filter.files);
+    return this.files().filter((file) => shown.has(file.path));
+  });
   readonly #threadCounts = computed(() => {
     const index = this.version.index();
     return index === null
@@ -240,7 +303,10 @@ export class ChangesTabComponent {
   readonly tree = computed(() => fileTree(this.#files(), this.#threadCounts()));
   /** The files the story refers to that the change does not touch (add-plan-phase D6). */
   readonly contextTree = computed(() =>
-    contextTree(this.version.index()?.context ?? [], this.#threadCounts()),
+    contextTree(
+      this.filter()?.context ?? this.version.index()?.context ?? [],
+      this.#threadCounts(),
+    ),
   );
   readonly #order = computed(() => treeOrder(this.tree()));
 
@@ -370,6 +436,7 @@ export class ChangesTabComponent {
       const place = this.place();
       if (place === null) return;
       untracked(() => {
+        this.#showAllFor(place.path);
         this.#show(place.path);
         this.#whole.update((whole) =>
           toggled(whole, place.path, place.view === 'code'),
@@ -407,6 +474,7 @@ export class ChangesTabComponent {
       const place = placeOf(index, placedTarget(thread));
       if (place === null) return;
       untracked(() => {
+        this.#showAllFor(place.path);
         this.#show(place.path);
         this.#whole.update((whole) =>
           toggled(whole, place.path, place.view === 'code'),
@@ -428,6 +496,46 @@ export class ChangesTabComponent {
         run: () => this.#step(-1),
       },
     ]);
+  }
+
+  /**
+   * Shows the files of a step (`''`: all changes, `none`: those no step refers to) and keeps the choice in the URL
+   * (`?step=`). A place or thread outside the new filter leaves the URL, so going there does not undo the choice.
+   */
+  pickStep(step: string): void {
+    const filter = stepFilter(this.#story(), step === '' ? null : step);
+    const index = this.version.index();
+    const outside = (ref: string | null | undefined): boolean => {
+      if (filter === null || index === null || ref == null) return false;
+      const place = placeOf(index, ref);
+      return place !== null && !filter.files.includes(place.path);
+    };
+    const thread = this.#threads
+      .threads()
+      .find((t) => t.id === this.refs.thread());
+    void this.#router.navigate([], {
+      queryParams: {
+        step: step === '' ? null : step,
+        ...(outside(this.refs.at()) ? { at: null } : {}),
+        ...(thread !== undefined &&
+        thread.placement.result !== 'outdated' &&
+        outside(placedTarget(thread))
+          ? { thread: null }
+          : {}),
+      },
+      queryParamsHandling: 'merge',
+    });
+  }
+
+  /** Going to a touched file the step filter hides: show all changes first (`?step=` leaves the URL). */
+  #showAllFor(path: string): void {
+    const filter = this.filter();
+    if (filter === null || filter.files.includes(path)) return;
+    void this.#router.navigate([], {
+      queryParams: { step: null },
+      queryParamsHandling: 'merge',
+      replaceUrl: true,
+    });
   }
 
   setMode(mode: DiffMode): void {

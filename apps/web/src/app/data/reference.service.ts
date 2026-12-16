@@ -21,6 +21,7 @@ const wantsTab = (event?: MouseEvent | KeyboardEvent): boolean =>
  * - `?tab=walkthrough|changes|spec|feedback`: the tab.
  * - `?at=<reference>`: the place a tab scrolls to and makes stand out briefly ("Open in its tab", a back-link).
  * - `?thread=<id>`: the thread in view.
+ * - `?step=<slug>`: the walkthrough step whose files the Changes tab shows (`none`: the files no step refers to).
  *
  * Callers: reference chips and diagram nodes (walkthrough), line numbers and back-link bars (diff), requirement
  * back-links (spec), threads (comments). Every caller passes the click event so Ctrl/Cmd-click opens the tab.
@@ -46,6 +47,8 @@ export class ReferenceService {
   readonly at = computed(() => this.#params().get('at'));
   /** The thread in view, or null. */
   readonly thread = computed(() => this.#params().get('thread'));
+  /** The step whose files the Changes tab shows, or null for all files. */
+  readonly step = computed(() => this.#params().get('step'));
 
   /** Opens `ref` in the context pane, or with Ctrl/Cmd held in its own tab. */
   open(ref: string, event?: MouseEvent | KeyboardEvent): void {

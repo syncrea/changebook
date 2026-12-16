@@ -88,7 +88,11 @@ describe('the Changes tab of a large change (lean-version-index D6, D7)', () => 
     document.body.innerHTML = '';
   });
 
-  const setUp = async (url = `/c/${ID}?tab=changes`, holdDiffs = false) => {
+  const setUp = async (
+    url = `/c/${ID}?tab=changes`,
+    holdDiffs = false,
+    walkthrough?: string,
+  ) => {
     const sent: string[] = [];
     TestBed.configureTestingModule({
       providers: [
@@ -113,7 +117,7 @@ describe('the Changes tab of a large change (lean-version-index D6, D7)', () => 
         },
       ],
     });
-    const version = largeVersionOf(60, ID);
+    const version = largeVersionOf(60, ID, walkthrough);
     const thread: Thread = {
       id: 'c_farline001',
       anchor: { version: 1, target: FAR_LINE, snapshot: '' },
@@ -159,6 +163,7 @@ describe('the Changes tab of a large change (lean-version-index D6, D7)', () => 
       tab: fixture.debugElement.children[0]
         ?.componentInstance as ChangesTabComponent,
       threads: TestBed.inject(ThreadsStore),
+      router: TestBed.inject(Router),
     };
   };
 
@@ -267,5 +272,148 @@ describe('the Changes tab of a large change (lean-version-index D6, D7)', () => 
     expect(scrolled.some((s) => s.element === line)).toBe(true);
     expect(scrolled.some((s) => s.smooth)).toBe(false);
     scrollIntoView.mockRestore();
+  });
+
+  describe('filtered by walkthrough step', () => {
+    const STORY = [
+      '# A large change',
+      '',
+      `It starts with [the first file](patch:${largePath(0)}).`,
+      '',
+      '## Parse',
+      '',
+      `[One](patch:${largePath(55)}#L10) and [two](patch:${largePath(56)}).`,
+      '',
+      '## Render',
+      '',
+      '```mermaid',
+      'flowchart LR',
+      '  a[a] --> b[b]',
+      `  click b "patch:${largePath(1)}#L10"`,
+      '```',
+      '',
+      'Back to [parsing](walk:parse).',
+      '',
+    ].join('\n');
+    const filtered = (url: string) =>
+      setUp(`/c/${ID}?tab=changes${url}`, false, STORY);
+    const shownFiles = (root: HTMLElement): (string | undefined)[] =>
+      [...root.querySelectorAll<HTMLElement>('[data-file]')].map(
+        (sheet) => sheet.dataset['file'],
+      );
+    const select = (root: HTMLElement): HTMLSelectElement =>
+      root.querySelector('#changes-step') as HTMLSelectElement;
+
+    it('offers all changes, each step that refers to files, and the files not in the story, with their counts', async () => {
+      const { root } = await filtered('');
+      expect(
+        [...select(root).options].map((o) => [o.value, o.textContent?.trim()]),
+      ).toEqual([
+        ['', 'All changes (60)'],
+        ['intro', 'Intro (1)'],
+        ['parse', '1 · Parse (2)'],
+        ['render', '2 · Render (1)'],
+        ['none', 'Not in the story (56)'],
+      ]);
+      expect(shownFiles(root)).toHaveLength(60);
+    });
+
+    it('shows only the files of the step in ?step=, opens them, and loads nothing else', async () => {
+      const { root, sheet, settle, fileRequests } =
+        await filtered('&step=parse');
+      expect(select(root).value).toBe('parse');
+      expect(shownFiles(root)).toEqual([largePath(55), largePath(56)]);
+      expect(
+        [...root.querySelectorAll('app-file-tree-row')].map((row) =>
+          row.textContent?.trim(),
+        ),
+      ).toHaveLength(3);
+      // Past the fiftieth file in the whole change, yet open: the rule counts the filtered files.
+      expect(
+        [
+          ...root.querySelectorAll(
+            'app-file-diff header button[aria-expanded]',
+          ),
+        ].map((button) => button.getAttribute('aria-expanded')),
+      ).toEqual(['true', 'true']);
+      for (const i of [55, 56])
+        FakeObserver.enter(
+          sheet(i).querySelector('header')?.nextElementSibling as Element,
+        );
+      await settle();
+      expect(fileRequests().length).toBeGreaterThan(0);
+      expect(
+        fileRequests().every(
+          (url) => url.includes(largePath(55)) || url.includes(largePath(56)),
+        ),
+      ).toBe(true);
+    });
+
+    it('keeps the choice in the URL, merged with the other parameters, and back to all changes', async () => {
+      const { root, router, settle, tab } = await filtered(
+        `&at=${encodeURIComponent(`patch:${largePath(1)}#L10`)}`,
+      );
+      tab.pickStep('render');
+      await settle();
+      let params = router.parseUrl(router.url).queryParamMap;
+      expect(params.get('step')).toBe('render');
+      expect(params.get('tab')).toBe('changes');
+      expect(params.get('at')).toBe(`patch:${largePath(1)}#L10`);
+      expect(shownFiles(root)).toEqual([largePath(1)]);
+      // A place outside the new filter leaves the URL, so it does not undo the choice.
+      tab.pickStep('none');
+      await settle();
+      params = router.parseUrl(router.url).queryParamMap;
+      expect(params.get('step')).toBe('none');
+      expect(params.get('at')).toBeNull();
+      expect(shownFiles(root)).toHaveLength(56);
+      tab.pickStep('');
+      await settle();
+      params = router.parseUrl(router.url).queryParamMap;
+      expect(params.has('step')).toBe(false);
+      expect(shownFiles(root)).toHaveLength(60);
+    });
+
+    it('shows all changes again to go to a line outside the filter (?at=)', async () => {
+      const { root, router, settle, sheet } = await filtered('&step=parse');
+      await router.navigate([], {
+        queryParams: { at: `patch:${largePath(30)}#L10` },
+        queryParamsHandling: 'merge',
+      });
+      await settle();
+      const params = router.parseUrl(router.url).queryParamMap;
+      expect(params.has('step')).toBe(false);
+      expect(params.get('at')).toBe(`patch:${largePath(30)}#L10`);
+      expect(shownFiles(root)).toHaveLength(60);
+      expect(
+        sheet(30).querySelector(
+          `[data-cb-target="patch:${largePath(30)}#L10"]`,
+        ),
+      ).not.toBeNull();
+    });
+
+    it('shows all changes again to reveal a thread outside the filter (?thread=)', async () => {
+      const { root, router, settle, sheet, threads } = await filtered(
+        '&step=parse&thread=c_farline001',
+      );
+      await threads.load(ID, 1);
+      await settle();
+      await settle();
+      expect(router.parseUrl(router.url).queryParamMap.has('step')).toBe(false);
+      expect(shownFiles(root)).toHaveLength(60);
+      expect(
+        sheet(58).querySelector(`[data-cb-target="${FAR_LINE}"]`),
+      ).not.toBeNull();
+    });
+
+    it('has no step filter when no step refers to a file', async () => {
+      const { root } = await setUp(
+        `/c/${ID}?tab=changes&step=none`,
+        false,
+        '# A large change\n\nIt touches many files.\n\n## Why\n\nSee [why](walk:intro).\n',
+      );
+      expect(select(root)).toBeNull();
+      expect(shownFiles(root)).toHaveLength(60);
+    });
   });
 });
