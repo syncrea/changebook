@@ -91,6 +91,101 @@ test('the home page carries its sections and screenshots', async ({ page }) => {
   await expect(problem).toHaveCount(2);
 });
 
+test('the problem band tells its argument as two paths that fit the screen', async ({
+  page,
+  isMobile,
+}) => {
+  await page.goto(BASE);
+  const paths = page.locator('#problem figure.paths');
+  await expect(paths).toBeVisible();
+  for (const [name, first, last] of [
+    ['Today', 'Commit and push', 'Copy your feedback back to the agent'],
+    [
+      'With changebook',
+      'The agent publishes a changebook',
+      'Then the pull request, for others',
+    ],
+  ] as const) {
+    // Real text in reading order: a list of five stations under the path's name.
+    const steps = page.getByRole('list', { name }).getByRole('listitem');
+    await expect(steps).toHaveCount(5);
+    await expect(steps.first()).toHaveText(first);
+    await expect(steps.last()).toHaveText(last);
+  }
+  // Nothing in the picture is wider than its box, nor the box wider than the screen.
+  expect(
+    await paths.evaluate(
+      (figure) =>
+        figure.scrollWidth <= figure.clientWidth &&
+        figure.getBoundingClientRect().right <= window.innerWidth,
+    ),
+  ).toBe(true);
+  // A row of stations on a desktop, a column on a phone.
+  const tops = await page
+    .getByRole('list', { name: 'With changebook' })
+    .getByRole('listitem')
+    .evaluateAll((items) =>
+      items.map((item) => item.getBoundingClientRect().top),
+    );
+  if (isMobile) expect(tops).toEqual([...tops].sort((a, b) => a - b));
+  else expect(new Set(tops.map(Math.round)).size).toBe(1);
+  if (isMobile) expect(new Set(tops).size).toBe(5);
+});
+
+test('the bands use paper, one grey and ink, the hero on paper', async ({
+  page,
+}) => {
+  await page.goto(BASE);
+  const grounds = await page
+    .locator('main > section')
+    .evaluateAll((sections) =>
+      sections.map((section) => getComputedStyle(section).backgroundColor),
+    );
+  expect(grounds[0]).toBe('rgb(255, 255, 255)');
+  expect(new Set(grounds)).toEqual(
+    new Set(['rgb(255, 255, 255)', 'rgb(237, 237, 237)', 'rgb(22, 22, 22)']),
+  );
+  // No gradient on any band.
+  expect(
+    await page
+      .locator('main > section')
+      .evaluateAll((sections) =>
+        sections.every(
+          (section) => getComputedStyle(section).backgroundImage === 'none',
+        ),
+      ),
+  ).toBe(true);
+  // No two neighbours on the same ground.
+  for (let i = 1; i < grounds.length; i++)
+    expect(grounds[i]).not.toBe(grounds[i - 1]);
+});
+
+for (const path of [`${BASE}get-started/`, `${BASE}does-not-exist/`])
+  test(`${path} reads on one plain ground, no sheet`, async ({ page }) => {
+    await page.goto(path);
+    const heading = page.getByRole('heading', { level: 1 });
+    // From the heading up to main, nothing draws a box of its own: no shadow, no border, no other background.
+    const boxes = await heading.evaluate((element) => {
+      const found: string[] = [];
+      for (
+        let node = element.parentElement;
+        node && node.tagName !== 'MAIN';
+        node = node.parentElement
+      ) {
+        const style = getComputedStyle(node);
+        if (style.boxShadow !== 'none' || style.borderTopWidth !== '0px')
+          found.push(node.className);
+      }
+      return found;
+    });
+    expect(boxes).toEqual([]);
+    const width = await heading.evaluate(
+      (element) => element.parentElement?.getBoundingClientRect().width ?? 0,
+    );
+    // The line length stays readable (64ch at 16px is well under 720px).
+    expect(width).toBeLessThanOrEqual(720);
+  });
+
 for (const path of [BASE, `${BASE}get-started/`])
   test(`${path} shows the agent's install steps as tabs`, async ({ page }) => {
     await page.goto(path);

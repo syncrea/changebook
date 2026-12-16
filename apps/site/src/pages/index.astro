@@ -31,6 +31,32 @@ const FEATURES = [
   },
 ] as const;
 
+/** The problem band's picture: your own last look at a change, today and with changebook. */
+const PATHS = [
+  {
+    id: 'today',
+    title: 'Today',
+    steps: [
+      'Commit and push',
+      'Wait for CI',
+      'Open a draft pull request',
+      'Read a long diff, file after file',
+      'Copy your feedback back to the agent',
+    ],
+  },
+  {
+    id: 'changebook',
+    title: 'With changebook',
+    steps: [
+      'The agent publishes a changebook',
+      'Read the story, every step linked to its code',
+      'Comment where it is off',
+      'The agent answers with the next version',
+      'Then the pull request, for others',
+    ],
+  },
+] as const;
+
 /** The screenshots: the current web, with this repository's own change "A lean version index". */
 const SHOTS = [
   {
@@ -62,7 +88,7 @@ const SHOTS = [
 ---
 
 <BaseLayout>
-  <section class="band band-ink hero" aria-labelledby="hero-title">
+  <section class="band band-paper hero" aria-labelledby="hero-title">
     <div class="wrap">
       <span class="eyebrow">Open source · for developers who work with coding agents</span>
       <h1 id="hero-title">Own what your agents build.</h1>
@@ -72,8 +98,8 @@ const SHOTS = [
         patch and the spec behind it; you read it, comment where it is off, and the agent answers with the next version.
       </p>
       <div class="actions">
-        <a class="btn btn-light" href={withBase('get-started/')}>Get started</a>
-        <a class="btn btn-ghost" href={SITE.repositoryUrl}>
+        <a class="btn btn-primary" href={withBase('get-started/')}>Get started</a>
+        <a class="btn" href={SITE.repositoryUrl}>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 0 0-1 0-3 1.5-2.64-.5-5.36-.5-8 0C6 2 5 2 5 2c-.3 1.15-.3 2.35 0 3.5A5.403 5.403 0 0 0 4 9c0 3.5 3 5.5 6 5.5-.39.49-.68 1.05-.85 1.65-.17.6-.22 1.23-.15 1.85v4"></path><path d="M9 18c-4.51 2-5-2-7-2"></path></svg>
           GitHub
         </a>
@@ -90,7 +116,7 @@ const SHOTS = [
     </div>
   </section>
 
-  <section class="band band-paper" id="problem" aria-labelledby="problem-title">
+  <section class="band band-ground" id="problem" aria-labelledby="problem-title">
     <div class="wrap split">
       <div class="split-head">
         <span class="eyebrow">The problem</span>
@@ -98,17 +124,27 @@ const SHOTS = [
       </div>
       <div class="prose">
         <p class="big">
-          Many developers do: push to CI and open a draft pull request or merge request, sometimes a regular one, only to
-          look at their own work as a diff. It is a decent view. But that is not what a pull request is for: it asks
-          others to review and merge a change; it is not the place to review your own.
-        </p>
-        <p>
-          With coding agents, that final look of your own matters more and more: before a change goes to anyone else, you
-          have to understand what your agent built and stand behind it. The tools for it are thin. A pull request gives
-          you a description, not a story; the explanation does not link to the code it talks about; and a long diff, file
-          after file, is messy and hard to review.
+          Many developers open a draft pull request only to look at their own work as a diff. But a pull request asks
+          others to review a change. It is not the place to review your own.
         </p>
       </div>
+    </div>
+    <div class="wrap">
+      <figure class="paths">
+        <figcaption>Your own last look at a change</figcaption>
+        {
+          PATHS.map((path) => (
+            <div class={`path path-${path.id}`}>
+              <h3 id={`path-${path.id}`}>{path.title}</h3>
+              <ol aria-labelledby={`path-${path.id}`}>
+                {path.steps.map((step) => (
+                  <li>{step}</li>
+                ))}
+              </ol>
+            </div>
+          ))
+        }
+      </figure>
     </div>
     <div class="wrap split split-next">
       <div class="split-head">
@@ -116,24 +152,14 @@ const SHOTS = [
       </div>
       <div class="prose">
         <p class="big">
-          Coding agents write more code than anyone can read line by line. By our estimate, around 70% of the effort in
-          working with them now goes into verifying what they produced. That verifying is also how you come to own the
-          result: you can only stand behind a change you understand.
-        </p>
-        <p>
-          A Markdown summary in the repository, a diff and your own digging through the code leave you to put the story
-          together yourself, and your feedback goes back to the agent by copy and paste.
-        </p>
-        <p>
-          changebook is the place for that final review, before anything goes to a pull request: the agent's story and
-          its evidence side by side, every explanation linked to the code it talks about, and your comments going
-          straight back to the agent.
+          By our estimate, around 70% of the effort with coding agents now goes into verifying what they produced. That
+          is also how you come to own it. changebook is the place for it, before anything goes to a pull request.
         </p>
       </div>
     </div>
   </section>
 
-  <section class="band band-ground" id="how-it-works" aria-labelledby="how-title">
+  <section class="band band-paper" id="how-it-works" aria-labelledby="how-title">
     <div class="wrap">
       <div class="section-head">
         <span class="eyebrow">How it works</span>
@@ -176,7 +202,7 @@ const SHOTS = [
     </div>
   </section>
 
-  <section class="band band-quiet" id="what-you-get" aria-labelledby="get-title">
+  <section class="band band-ground" id="what-you-get" aria-labelledby="get-title">
     <div class="wrap">
       <div class="section-head">
         <span class="eyebrow">What you get</span>
@@ -196,7 +222,7 @@ const SHOTS = [
     </div>
   </section>
 
-  <section class="band band-ink band-fade" id="screenshots" aria-labelledby="shots-title">
+  <section class="band band-ink" id="screenshots" aria-labelledby="shots-title">
     <div class="wrap">
       <div class="section-head">
         <span class="eyebrow">Screenshots</span>
@@ -265,7 +291,7 @@ const SHOTS = [
 </BaseLayout>
 
 <style>
-  /* Full-width bands instead of a sheet per section: ink, paper, ground and a darker grey take turns. */
+  /* Full-width bands instead of a sheet per section: paper, the one grey ground and ink take turns. */
   .band {
     padding: 88px 0;
   }
@@ -283,26 +309,20 @@ const SHOTS = [
   .band-ink figcaption {
     color: var(--color-bar-muted);
   }
-  .band-fade {
-    background: linear-gradient(180deg, var(--color-ink) 0%, var(--color-charcoal) 100%);
+  .band-ink :focus-visible {
+    outline-color: #fff;
   }
   .band-paper {
     background: var(--color-paper);
   }
-  .band-quiet {
-    background: linear-gradient(180deg, var(--color-quiet) 0%, var(--color-ground) 100%);
-  }
-  /* Mist is too light on the darker grey: its quiet text is Graphite there. */
-  .band-quiet .eyebrow,
-  .band-quiet .section-head p {
-    color: var(--color-graphite);
+  .band-ground {
+    background: var(--color-ground);
   }
 
+  /* The hero on paper, right under the app bar; its screenshot stands on the grey problem band. */
   .hero {
     padding-top: 72px;
     padding-bottom: 0;
-    border-top: 1px solid rgb(255 255 255 / 0.08);
-    background: linear-gradient(180deg, var(--color-ink) 60%, var(--color-charcoal) 100%);
   }
   h1 {
     margin: 0;
@@ -317,30 +337,10 @@ const SHOTS = [
     margin: 24px 0 0;
     font-size: 18px;
     line-height: 1.62;
+    color: var(--color-story);
   }
   .lede strong {
-    color: #fff;
-  }
-  .btn-light {
-    background: var(--color-paper);
-    border-color: var(--color-paper);
     color: var(--color-ink);
-  }
-  .btn-light:hover {
-    background: var(--color-quiet);
-    border-color: var(--color-quiet);
-  }
-  .btn-ghost {
-    background: transparent;
-    border-color: var(--color-bar-rule);
-    color: #fff;
-  }
-  .btn-ghost:hover {
-    background: rgb(255 255 255 / 0.08);
-    border-color: var(--color-bar-muted);
-  }
-  .band-ink :focus-visible {
-    outline-color: #fff;
   }
   .hero-shot {
     margin: 56px 0 0;
@@ -349,6 +349,9 @@ const SHOTS = [
   }
   .hero-shot img {
     border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
+    box-shadow:
+      0 0 0 1px var(--color-crease),
+      0 -4px 24px rgb(22 22 22 / 0.06);
   }
   .hero-shot img,
   .shots img {
@@ -365,11 +368,90 @@ const SHOTS = [
     grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
     gap: 24px 48px;
   }
+  /* The two paths: a row each on a desktop, a column each on a phone. Real text, in reading order. */
+  .paths {
+    margin: 48px 0 0;
+  }
+  .paths figcaption {
+    margin-bottom: 16px;
+    font-family: var(--font-mono);
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--color-graphite);
+  }
+  .path {
+    display: grid;
+    grid-template-columns: 160px minmax(0, 1fr);
+    gap: 16px;
+    align-items: center;
+  }
+  .path + .path {
+    margin-top: 16px;
+  }
+  .path h3 {
+    margin: 0;
+    font-size: 15px;
+  }
+  .path ol {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 24px;
+  }
+  .path li {
+    position: relative;
+    display: flex;
+    align-items: center;
+    min-height: 72px;
+    padding: 12px 14px;
+    border-radius: var(--radius-card);
+    font-size: 14px;
+    line-height: 1.4;
+  }
+  /* The arrow to the next station: a line and a chevron, drawn, so no screen reader reads it. */
+  .path li + li::before,
+  .path li + li::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+  }
+  .path li + li::before {
+    left: -22px;
+    width: 18px;
+    border-top: 1.5px solid currentColor;
+  }
+  .path li + li::after {
+    left: -10px;
+    width: 7px;
+    height: 7px;
+    margin-top: -3.5px;
+    border-top: 1.5px solid currentColor;
+    border-right: 1.5px solid currentColor;
+    transform: rotate(45deg);
+  }
+  .path-today {
+    color: var(--color-graphite);
+  }
+  .path-today li {
+    background: transparent;
+    border: 1px dashed var(--color-mist);
+  }
+  .path-changebook h3 {
+    color: var(--color-ink);
+  }
+  .path-changebook li {
+    background: var(--color-paper);
+    border: 1.5px solid var(--color-ink);
+    color: var(--color-ink);
+  }
+
   /* A second row in the same band: the problem, then why it matters. */
   .split-next {
     margin-top: 64px;
     padding-top: 40px;
-    border-top: 1px solid var(--color-hairline);
+    border-top: 1px solid var(--color-crease);
   }
   .split-head h2 {
     margin: 0;
@@ -413,8 +495,8 @@ const SHOTS = [
     gap: 6px;
     padding: 24px;
     background: var(--color-paper);
+    border: 1px solid var(--color-crease);
     border-radius: var(--radius-sheet);
-    box-shadow: var(--shadow-sheet);
   }
   .steps p {
     margin: 0 0 8px;
@@ -481,6 +563,10 @@ const SHOTS = [
     .split {
       grid-template-columns: 1fr;
     }
+    .path {
+      grid-template-columns: 1fr;
+      gap: 10px;
+    }
   }
   @media (max-width: 760px) {
     .band {
@@ -515,6 +601,37 @@ const SHOTS = [
     }
     .steps li {
       padding: 20px;
+    }
+    .paths {
+      margin-top: 32px;
+    }
+    .path {
+      grid-template-columns: 1fr;
+      gap: 10px;
+    }
+    .path + .path {
+      margin-top: 28px;
+    }
+    .path ol {
+      grid-template-columns: 1fr;
+      gap: 20px;
+    }
+    .path li {
+      min-height: 0;
+    }
+    .path li + li::before {
+      left: 24px;
+      top: -19px;
+      width: 0;
+      height: 14px;
+      border-top: 0;
+      border-left: 1.5px solid currentColor;
+    }
+    .path li + li::after {
+      left: 21px;
+      top: -10px;
+      margin-top: 0;
+      transform: rotate(135deg);
     }
     .shots {
       grid-template-columns: 1fr;

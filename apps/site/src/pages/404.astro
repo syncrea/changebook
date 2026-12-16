@@ -4,18 +4,21 @@ import { withBase } from '../lib/site';
 ---
 
 <BaseLayout title="Not found">
-  <div class="wrap missing">
-    <div class="sheet prose">
-      <h1>This page is not in the book.</h1>
-      <p>The address may have changed. <a href={withBase('')}>Start from the home page</a>.</p>
+  <div class="missing">
+    <div class="wrap">
+      <div class="prose">
+        <h1>This page is not in the book.</h1>
+        <p>The address may have changed. <a href={withBase('')}>Start from the home page</a>.</p>
+      </div>
     </div>
   </div>
 </BaseLayout>
 
 <style>
+  /* The same plain paper ground as the guide, no sheet. */
   .missing {
-    padding-top: 32px;
-    padding-bottom: 48px;
+    background: var(--color-paper);
+    padding: 56px 0 72px;
   }
   h1 {
     margin: 0 0 12px;
