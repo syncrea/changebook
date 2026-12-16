@@ -84,6 +84,68 @@ test('the home page carries its sections and screenshots', async ({ page }) => {
   await expect(page.locator('#screenshots img')).toHaveCount(4);
 });
 
+for (const path of [BASE, `${BASE}get-started/`])
+  test(`${path} shows the agent's install steps as tabs`, async ({ page }) => {
+    await page.goto(path);
+    const tablist = page.getByRole('tablist', { name: 'Agent' });
+    const tab = (name: string) => tablist.getByRole('tab', { name });
+    // Hidden panels are left out of the accessibility tree: exactly one shows.
+    const panel = page.getByRole('tabpanel');
+
+    await expect(tab('Claude Code')).toHaveAttribute('aria-selected', 'true');
+    await expect(panel).toHaveCount(1);
+    await expect(panel).toContainText('/plugin install changebook@changebook');
+
+    await tab('Cursor').click();
+    await expect(tab('Cursor')).toHaveAttribute('aria-selected', 'true');
+    await expect(tab('Claude Code')).toHaveAttribute('aria-selected', 'false');
+    await expect(panel).toHaveCount(1);
+    await expect(panel).toContainText('--skill changebook -a cursor');
+
+    // The arrow keys move the selection and the focus, Home and End jump, the ends wrap round.
+    await page.keyboard.press('ArrowRight');
+    await expect(tab('Antigravity')).toBeFocused();
+    await expect(panel).toContainText('agy plugin install');
+    await page.keyboard.press('End');
+    await expect(tab('Other agents')).toBeFocused();
+    await page.keyboard.press('ArrowRight');
+    await expect(tab('Claude Code')).toBeFocused();
+    await expect(tab('Claude Code')).toHaveAttribute('aria-selected', 'true');
+    await page.keyboard.press('ArrowLeft');
+    await expect(tab('Other agents')).toHaveAttribute('aria-selected', 'true');
+    await page.keyboard.press('Home');
+    await expect(tab('Claude Code')).toBeFocused();
+    // One focus stop for the tab set: Tab goes on to the panel.
+    await page.keyboard.press('Tab');
+    await expect(panel).toBeFocused();
+
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= window.innerWidth,
+      ),
+    ).toBe(true);
+  });
+
+test('without JavaScript every agent’s install steps show, under their names', async ({
+  browser,
+}) => {
+  const context = await browser.newContext({ javaScriptEnabled: false });
+  const page = await context.newPage();
+  await page.goto(`${BASE}get-started/`);
+  await expect(page.getByRole('tablist')).toHaveCount(0);
+  for (const name of [
+    'Claude Code',
+    'Codex CLI',
+    'Cursor',
+    'Pi',
+    'Other agents',
+  ])
+    await expect(
+      page.getByRole('heading', { level: 3, name, exact: true }),
+    ).toBeVisible();
+  await context.close();
+});
+
 test('unknown paths get the 404 page', async ({ page }) => {
   const response = await page.goto(`${BASE}does-not-exist/`);
   expect(response?.status()).toBe(404);
