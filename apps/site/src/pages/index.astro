@@ -1,4 +1,5 @@
 ---
+import AgentTabs from '../components/AgentTabs.astro';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import { SITE, repoFile, withBase } from '../lib/site';
 
@@ -61,38 +62,42 @@ const SHOTS = [
 ---
 
 <BaseLayout>
-  <section class="hero wrap" aria-labelledby="hero-title">
-    <span class="eyebrow">Open source · for developers who work with coding agents</span>
-    <h1 id="hero-title">Own what your agents build.</h1>
-    <p class="lede">
-      The two biggest issues with AI-generated work today are <strong>ownership</strong> and <strong>verification</strong>.
-      changebook is a review tool for both: your coding agent publishes each change as a guided story with diagrams, the
-      patch and the spec behind it; you read it, comment where it is off, and the agent answers with the next version.
-    </p>
-    <div class="actions">
-      <a class="btn btn-primary" href={withBase('get-started/')}>Get started</a>
-      <a class="btn" href={SITE.repositoryUrl}>
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 0 0-1 0-3 1.5-2.64-.5-5.36-.5-8 0C6 2 5 2 5 2c-.3 1.15-.3 2.35 0 3.5A5.403 5.403 0 0 0 4 9c0 3.5 3 5.5 6 5.5-.39.49-.68 1.05-.85 1.65-.17.6-.22 1.23-.15 1.85v4"></path><path d="M9 18c-4.51 2-5-2-7-2"></path></svg>
-        GitHub
-      </a>
+  <section class="band band-ink hero" aria-labelledby="hero-title">
+    <div class="wrap">
+      <span class="eyebrow">Open source · for developers who work with coding agents</span>
+      <h1 id="hero-title">Own what your agents build.</h1>
+      <p class="lede">
+        The two biggest issues with AI-generated work today are <strong>ownership</strong> and <strong>verification</strong>.
+        changebook is a review tool for both: your coding agent publishes each change as a guided story with diagrams, the
+        patch and the spec behind it; you read it, comment where it is off, and the agent answers with the next version.
+      </p>
+      <div class="actions">
+        <a class="btn btn-light" href={withBase('get-started/')}>Get started</a>
+        <a class="btn btn-ghost" href={SITE.repositoryUrl}>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 0 0-1 0-3 1.5-2.64-.5-5.36-.5-8 0C6 2 5 2 5 2c-.3 1.15-.3 2.35 0 3.5A5.403 5.403 0 0 0 4 9c0 3.5 3 5.5 6 5.5-.39.49-.68 1.05-.85 1.65-.17.6-.22 1.23-.15 1.85v4"></path><path d="M9 18c-4.51 2-5-2-7-2"></path></svg>
+          GitHub
+        </a>
+      </div>
+      <figure class="hero-shot">
+        <img
+          src={withBase(SHOTS[0].src)}
+          alt={SHOTS[0].alt}
+          width="1920"
+          height="1200"
+          fetchpriority="high"
+        />
+      </figure>
     </div>
-    <figure class="hero-shot">
-      <img
-        src={withBase(SHOTS[0].src)}
-        alt={SHOTS[0].alt}
-        width="1920"
-        height="1200"
-        fetchpriority="high"
-      />
-    </figure>
   </section>
 
-  <section class="section wrap" id="problem" aria-labelledby="problem-title">
-    <div class="sheet">
-      <div class="prose">
+  <section class="band band-paper" id="problem" aria-labelledby="problem-title">
+    <div class="wrap split">
+      <div class="split-head">
         <span class="eyebrow">The problem</span>
         <h2 id="problem-title">Verifying is where the work went</h2>
-        <p>
+      </div>
+      <div class="prose">
+        <p class="big">
           Coding agents write more code than anyone can read line by line. By our estimate, around 70% of the effort in
           working with them now goes into verifying what they produced. That verifying is also how you come to own the
           result: you can only stand behind a change you understand.
@@ -110,8 +115,8 @@ const SHOTS = [
     </div>
   </section>
 
-  <section class="section wrap" id="how-it-works" aria-labelledby="how-title">
-    <div class="sheet">
+  <section class="band band-ground" id="how-it-works" aria-labelledby="how-title">
+    <div class="wrap">
       <div class="section-head">
         <span class="eyebrow">How it works</span>
         <h2 id="how-title">A review round, the way a colleague would show you a change</h2>
@@ -125,7 +130,7 @@ const SHOTS = [
             step, Mermaid diagrams whose boxes open the code, the patch, the touched files and the OpenSpec change.
             Every reference is checked before it is published.
           </p>
-          <span class="chip chip-review">In review</span>
+          <span class="state">→ in review</span>
         </li>
         <li>
           <span class="num">2</span>
@@ -134,7 +139,7 @@ const SHOTS = [
             Follow the walkthrough, click a box to land on its code, open a requirement to see the spec. Where something
             is off, point at it and say so. Then send the review: approve, or ask for changes.
           </p>
-          <span class="chip chip-changes">Changes requested</span>
+          <span class="state">→ changes requested</span>
         </li>
         <li>
           <span class="num">3</span>
@@ -143,7 +148,7 @@ const SHOTS = [
             It reads your threads, answers each one and publishes version 2. You compare the two versions, see what it
             did with every comment, and approve when it is right.
           </p>
-          <span class="chip chip-approved">Approved</span>
+          <span class="state">→ approved</span>
         </li>
       </ol>
       <p class="aside">
@@ -153,8 +158,8 @@ const SHOTS = [
     </div>
   </section>
 
-  <section class="section wrap" id="what-you-get" aria-labelledby="get-title">
-    <div class="sheet">
+  <section class="band band-quiet" id="what-you-get" aria-labelledby="get-title">
+    <div class="wrap">
       <div class="section-head">
         <span class="eyebrow">What you get</span>
         <h2 id="get-title">Made for reviews, not for reading files</h2>
@@ -173,58 +178,64 @@ const SHOTS = [
     </div>
   </section>
 
-  <section class="section wrap" id="screenshots" aria-labelledby="shots-title">
-    <div class="section-head on-ground">
-      <span class="eyebrow">Screenshots</span>
-      <h2 id="shots-title">The web, as it is</h2>
-      <p>
-        One of changebook's own changes, reviewed in changebook: a real change of this repository, one comment and the
-        agent's answer.
-      </p>
-    </div>
-    <div class="shots">
-      {
-        SHOTS.slice(1).map((shot) => (
-          <figure>
-            <a href={withBase(shot.src)}>
-              <img src={withBase(shot.src)} alt={shot.alt} width="1920" height="1200" loading="lazy" />
-            </a>
-            <figcaption>{shot.caption}</figcaption>
-          </figure>
-        ))
-      }
+  <section class="band band-ink band-fade" id="screenshots" aria-labelledby="shots-title">
+    <div class="wrap">
+      <div class="section-head">
+        <span class="eyebrow">Screenshots</span>
+        <h2 id="shots-title">The web, as it is</h2>
+        <p>
+          One of changebook's own changes, reviewed in changebook: a real change of this repository, one comment and the
+          agent's answer.
+        </p>
+      </div>
+      <div class="shots">
+        {
+          SHOTS.slice(1).map((shot) => (
+            <figure>
+              <a href={withBase(shot.src)}>
+                <img src={withBase(shot.src)} alt={shot.alt} width="1920" height="1200" loading="lazy" />
+              </a>
+              <figcaption>{shot.caption}</figcaption>
+            </figure>
+          ))
+        }
+      </div>
     </div>
   </section>
 
-  <section class="section wrap" id="who" aria-labelledby="who-title">
-    <div class="sheet">
-      <div class="prose">
+  <section class="band band-ground" id="who" aria-labelledby="who-title">
+    <div class="wrap split">
+      <div class="split-head">
         <span class="eyebrow">Who it is for</span>
         <h2 id="who-title">You and your agents, on your own machine</h2>
+      </div>
+      <div class="prose">
         <p>
           changebook is for one person reviewing the work of their own coding agents. The server runs on your machine or
           your private network, with one passphrase for you and your agents and no user accounts; it is not built to face
           the internet. Teams and collaboration may come later.
         </p>
         <p>
-          The skill works with Claude Code, and installs for Codex, Copilot, Cursor and other agents; what works with each
-          is in <a href={repoFile('docs/agents.md')}>docs/agents.md</a>. changebook is open source under the Apache-2.0
-          licence.
+          The skill works with Claude Code, Codex, Copilot, VS Code, Cursor, Antigravity, OpenCode, Pi and other agents
+          that read Agent Skills; <a href="#start">Get started</a> has the steps for each, and <a
+            href={repoFile('docs/agents.md')}>docs/agents.md</a> what has been checked. changebook is open source under
+          the Apache-2.0 licence.
         </p>
       </div>
     </div>
   </section>
 
-  <section class="section wrap" id="start" aria-labelledby="start-title">
-    <div class="sheet">
-      <div class="prose">
+  <section class="band band-paper" id="start" aria-labelledby="start-title">
+    <div class="wrap split">
+      <div class="split-head">
         <span class="eyebrow">Get started</span>
         <h2 id="start-title">Try it on your machine</h2>
+      </div>
+      <div class="prose">
         <p>You need Node 24 and a coding agent. Start the server; it prints a link that logs you in:</p>
         <pre><code>{SITE.installCommand}</code></pre>
-        <p>Then give your agent the skill, in Claude Code:</p>
-        <pre><code>/plugin marketplace add syncrea/changebook
-/plugin install changebook@changebook</code></pre>
+        <p>Then give your agent the skill:</p>
+        <AgentTabs idPrefix="home-agent" />
         <p>and ask it for a changebook of the change it just made: "publish this for my review".</p>
         <div class="actions">
           <a class="btn btn-primary" href={withBase('get-started/')}>The whole guide</a>
@@ -236,34 +247,122 @@ const SHOTS = [
 </BaseLayout>
 
 <style>
+  /* Full-width bands instead of a sheet per section: ink, paper, ground and a darker grey take turns. */
+  .band {
+    padding: 88px 0;
+  }
+  .band-ink {
+    background: var(--color-ink);
+    color: var(--color-bar-text);
+  }
+  .band-ink h1,
+  .band-ink h2,
+  .band-ink h3 {
+    color: #fff;
+  }
+  .band-ink .eyebrow,
+  .band-ink .section-head p,
+  .band-ink figcaption {
+    color: var(--color-bar-muted);
+  }
+  .band-fade {
+    background: linear-gradient(180deg, var(--color-ink) 0%, var(--color-charcoal) 100%);
+  }
+  .band-paper {
+    background: var(--color-paper);
+  }
+  .band-quiet {
+    background: linear-gradient(180deg, var(--color-quiet) 0%, var(--color-ground) 100%);
+  }
+  /* Mist is too light on the darker grey: its quiet text is Graphite there. */
+  .band-quiet .eyebrow,
+  .band-quiet .section-head p {
+    color: var(--color-graphite);
+  }
+
   .hero {
-    padding-top: 64px;
-    padding-bottom: 8px;
+    padding-top: 72px;
+    padding-bottom: 0;
+    border-top: 1px solid rgb(255 255 255 / 0.08);
+    background: linear-gradient(180deg, var(--color-ink) 60%, var(--color-charcoal) 100%);
   }
   h1 {
     margin: 0;
     max-width: 18ch;
-    font-size: 48px;
-    line-height: 1.08;
+    font-size: 56px;
+    line-height: 1.05;
     font-weight: 600;
-    letter-spacing: -0.03em;
+    letter-spacing: -0.032em;
   }
   .lede {
     max-width: var(--measure);
-    margin: 20px 0 0;
+    margin: 24px 0 0;
     font-size: 18px;
     line-height: 1.62;
-    color: var(--color-story);
+  }
+  .lede strong {
+    color: #fff;
+  }
+  .btn-light {
+    background: var(--color-paper);
+    border-color: var(--color-paper);
+    color: var(--color-ink);
+  }
+  .btn-light:hover {
+    background: var(--color-quiet);
+    border-color: var(--color-quiet);
+  }
+  .btn-ghost {
+    background: transparent;
+    border-color: var(--color-bar-rule);
+    color: #fff;
+  }
+  .btn-ghost:hover {
+    background: rgb(255 255 255 / 0.08);
+    border-color: var(--color-bar-muted);
+  }
+  .band-ink :focus-visible {
+    outline-color: #fff;
   }
   .hero-shot {
-    margin: 48px 0 0;
+    margin: 56px 0 0;
+    /* The picture stands on the band's lower edge, so the next band seems to continue it. */
+    margin-bottom: 0;
+  }
+  .hero-shot img {
+    border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
   }
   .hero-shot img,
   .shots img {
     display: block;
-    border-radius: var(--radius-card);
-    box-shadow: var(--shadow-shot);
     background: var(--color-paper);
+  }
+  .shots img {
+    border-radius: var(--radius-card);
+    box-shadow: 0 0 0 1px rgb(255 255 255 / 0.08);
+  }
+
+  .split {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+    gap: 24px 48px;
+  }
+  .split-head h2 {
+    margin: 0;
+    font-size: 28px;
+    line-height: 1.2;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+  }
+  .section-head h2 {
+    font-size: 28px;
+    line-height: 1.2;
+    letter-spacing: -0.02em;
+  }
+  .big {
+    font-size: 19px;
+    line-height: 1.55;
+    color: var(--color-ink);
   }
 
   h3 {
@@ -274,6 +373,7 @@ const SHOTS = [
     letter-spacing: -0.01em;
   }
 
+  /* The three steps keep a card each: they are the three stations of one round. */
   .steps {
     list-style: none;
     margin: 0;
@@ -287,9 +387,10 @@ const SHOTS = [
     flex-direction: column;
     align-items: flex-start;
     gap: 6px;
-    padding: 20px;
-    border: 1px solid var(--color-hairline);
-    border-radius: var(--radius-card);
+    padding: 24px;
+    background: var(--color-paper);
+    border-radius: var(--radius-sheet);
+    box-shadow: var(--shadow-sheet);
   }
   .steps p {
     margin: 0 0 8px;
@@ -297,15 +398,20 @@ const SHOTS = [
     color: var(--color-graphite);
     flex: 1;
   }
-  .num {
+  .num,
+  .state {
     font-family: var(--font-mono);
     font-size: 13px;
     font-weight: 600;
     color: var(--color-mist);
   }
+  .state {
+    font-weight: 500;
+    color: var(--color-graphite);
+  }
   .aside {
     max-width: var(--measure);
-    margin: 24px 0 0;
+    margin: 28px 0 0;
     color: var(--color-story);
   }
 
@@ -314,18 +420,19 @@ const SHOTS = [
     margin: 0;
     padding: 0;
     display: grid;
-    grid-template-columns: repeat(2, 1fr);
-    gap: 28px 40px;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 36px 40px;
+  }
+  .features li {
+    padding-top: 16px;
+    border-top: 2px solid var(--color-ink);
   }
   .features p {
     margin: 0;
     font-size: 15px;
-    color: var(--color-graphite);
+    color: var(--color-charcoal);
   }
 
-  .on-ground {
-    margin-top: 48px;
-  }
   .shots {
     display: grid;
     grid-template-columns: repeat(2, 1fr);
@@ -337,28 +444,50 @@ const SHOTS = [
   .shots figcaption {
     margin-top: 10px;
     font-size: 13px;
-    color: var(--color-mist);
   }
 
   @media (max-width: 960px) {
-    .steps {
+    .steps,
+    .features {
+      grid-template-columns: 1fr;
+    }
+    .features {
+      gap: 28px;
+    }
+    .split {
       grid-template-columns: 1fr;
     }
   }
   @media (max-width: 760px) {
+    .band {
+      padding: 56px 0;
+    }
     .hero {
-      padding-top: 36px;
+      padding-top: 40px;
+      padding-bottom: 0;
     }
     h1 {
-      font-size: 34px;
+      font-size: 36px;
     }
     .lede {
       font-size: 16.5px;
     }
     .hero-shot {
-      margin-top: 32px;
+      margin-top: 36px;
     }
-    .features,
+    .hero-shot img {
+      border-radius: var(--radius-card) var(--radius-card) 0 0;
+    }
+    .split-head h2,
+    .section-head h2 {
+      font-size: 24px;
+    }
+    .big {
+      font-size: 17px;
+    }
+    .steps li {
+      padding: 20px;
+    }
     .shots {
       grid-template-columns: 1fr;
     }

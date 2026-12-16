@@ -1,0 +1,161 @@
+---
+import { AGENT_HARNESSES } from '../lib/agents';
+
+/**
+ * How to give the skill to each agent harness, one tab each. Without JavaScript every harness shows, one after
+ * the other under its own heading; the script below turns them into tabs (arrow keys, Home and End move between them).
+ */
+interface Props {
+  /** Prefixes the ids of the tabs and panels, so two tab sets could share a page. */
+  readonly idPrefix?: string;
+}
+
+const { idPrefix = 'agent' } = Astro.props;
+
+/** Splits a sentence at its backticks: the odd parts are code. */
+const parts = (text: string): readonly string[] => text.split('`');
+---
+
+<div class="agent-tabs" data-tabs>
+  <div class="tablist" role="tablist" aria-label="Agent" hidden>
+    {
+      AGENT_HARNESSES.map((agent, index) => (
+        <button
+          type="button"
+          role="tab"
+          id={`${idPrefix}-tab-${agent.id}`}
+          aria-controls={`${idPrefix}-panel-${agent.id}`}
+          aria-selected={index === 0 ? 'true' : 'false'}
+          tabindex={index === 0 ? 0 : -1}
+        >
+          {agent.label}
+        </button>
+      ))
+    }
+  </div>
+  {
+    AGENT_HARNESSES.map((agent) => (
+      <div class="panel" id={`${idPrefix}-panel-${agent.id}`}>
+        <h3 class="panel-title">{agent.label}</h3>
+        <p>{parts(agent.intro).map((part, index) => (index % 2 === 1 ? <code>{part}</code> : part))}</p>
+        {agent.commands && (
+          <pre><code>{agent.commands}</code></pre>
+        )}
+        <p class="note">{parts(agent.note).map((part, index) => (index % 2 === 1 ? <code>{part}</code> : part))}</p>
+      </div>
+    ))
+  }
+</div>
+
+<script>
+  /** Turns one tab set's headed panels into tabs: one panel shown, the tabs a single focus stop with arrow keys. */
+  const setUp = (root: HTMLElement): void => {
+    const tabs = [...root.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
+    const panels = tabs.map((tab) => document.getElementById(tab.getAttribute('aria-controls') ?? ''));
+    const select = (index: number, focus: boolean): void => {
+      tabs.forEach((tab, i) => {
+        const selected = i === index;
+        tab.setAttribute('aria-selected', String(selected));
+        tab.tabIndex = selected ? 0 : -1;
+        const panel = panels[i];
+        if (panel) panel.hidden = !selected;
+      });
+      if (focus) tabs[index]?.focus();
+    };
+    tabs.forEach((tab, i) => {
+      const panel = panels[i];
+      if (panel) {
+        panel.setAttribute('role', 'tabpanel');
+        panel.setAttribute('aria-labelledby', tab.id);
+        panel.tabIndex = 0;
+      }
+      tab.addEventListener('click', () => select(i, false));
+      tab.addEventListener('keydown', (event) => {
+        const moves: Readonly<Record<string, number>> = {
+          ArrowRight: i + 1,
+          ArrowLeft: i - 1,
+          Home: 0,
+          End: tabs.length - 1,
+        };
+        const next = moves[event.key];
+        if (next === undefined) return;
+        event.preventDefault();
+        select((next + tabs.length) % tabs.length, true);
+      });
+    });
+    root.querySelector('[role="tablist"]')?.removeAttribute('hidden');
+    root.classList.add('tabbed');
+    select(0, false);
+  };
+
+  document.querySelectorAll<HTMLElement>('[data-tabs]').forEach(setUp);
+</script>
+
+<style>
+  .agent-tabs {
+    max-width: var(--measure);
+    margin: 16px 0;
+  }
+  .tablist {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 4px;
+  }
+  .tablist[hidden] {
+    display: none;
+  }
+  [role='tab'] {
+    height: 34px;
+    padding: 0 12px;
+    border: 1px solid var(--color-edge);
+    border-radius: var(--radius-control);
+    background: var(--color-paper);
+    color: var(--color-graphite);
+    font: 500 14px / 1 var(--font-sans);
+    cursor: pointer;
+  }
+  [role='tab']:hover {
+    background: var(--color-wash);
+    border-color: var(--color-crease);
+    color: var(--color-ink);
+  }
+  [role='tab'][aria-selected='true'] {
+    background: var(--color-ink);
+    border-color: var(--color-ink);
+    color: var(--color-paper);
+  }
+  .panel {
+    color: var(--color-story);
+  }
+  .panel + .panel {
+    margin-top: 24px;
+  }
+  .tabbed .panel + .panel {
+    margin-top: 0;
+  }
+  .tabbed .panel {
+    padding-top: 12px;
+  }
+  .tabbed .panel-title {
+    display: none;
+  }
+  .panel-title {
+    margin: 0 0 4px;
+    font-size: 16px;
+    font-weight: 600;
+  }
+  .panel p {
+    margin: 0;
+  }
+  .panel pre {
+    margin: 12px 0;
+  }
+  .note {
+    font-size: 14px;
+    color: var(--color-graphite);
+  }
+  .panel:focus-visible {
+    outline-offset: 4px;
+  }
+</style>

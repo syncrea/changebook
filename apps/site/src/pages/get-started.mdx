@@ -4,6 +4,8 @@ title: Get started
 description: Run the changebook server on your machine, give your coding agent the skill, and review your first change.
 ---
 
+import AgentTabs from '../components/AgentTabs.astro';
+
 You need Node 24 and a coding agent. The server runs on your machine; your agent on the same machine finds it by
 itself.
 
@@ -24,16 +26,13 @@ the browser logged in and `q` stops. From another terminal, `changebook open` do
 
 ## 3. Give your agent the skill
 
-In Claude Code, install the plugin; it brings the skill and the `changebook` command:
+Pick your agent. In Claude Code the plugin brings the skill and the `changebook` command; every other agent gets the
+skill its own way and the command from npm.
 
-```text
-/plugin marketplace add syncrea/changebook
-/plugin install changebook@changebook
-```
+<AgentTabs />
 
-Codex, Copilot, VS Code, Cursor and other agents get the skill their own way and the command from npm;
-[docs/agents.md](https://github.com/syncrea/changebook/blob/main/docs/agents.md) has the steps for each, and how
-each one waits for your review.
+[docs/agents.md](https://github.com/syncrea/changebook/blob/main/docs/agents.md) has the details for each, what has
+been checked by hand, and how each one waits for your review.
 
 An agent elsewhere (in a container, on another machine) needs a token: start `serve` with `--host` on an address it can
 reach, run `changebook token --name <agent>` and give the agent the two lines it prints, `CHANGEBOOK_URL` and
