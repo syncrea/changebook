@@ -27,7 +27,7 @@ every other package builds on (bundle layout, reference grammar, comment anchors
 | `apps/web`        | `@changebook/web`     | Angular (no SSR): list, change view, references, versions, comment mode                                                                                 |
 | `apps/image`      |                       | The one container image and its smoke check                                                                                                             |
 | `apps/e2e`        | `@changebook/e2e`     | The end-to-end check: Playwright against the built API serving the built web, with the built CLI in a throwaway git repository                          |
-| `apps/site`       | `@changebook/site`    | The website (https://syncrea.ch/changebook): Astro + MDX, static, under the base `/changebook`; not shipped, deployed by `.github/workflows/site.yml`   |
+| `apps/site`       | `@changebook/site`    | The website (https://changebook.syncrea.ch): Astro + MDX, static; not shipped, deployed by `.github/workflows/site.yml`                                 |
 | `plugin/`         | `changebook` plugin   | The Claude Code plugin agents install: the skill and the bundled CLI (`bin/`); the one source of the CLI                                                |
 
 The owner's marketplace lists the plugin with a `git-subdir` source on `plugin/` of `syncrea/changebook`. The owner's
@@ -54,7 +54,7 @@ npx nx serve web                      # frontend dev server, passes /api on to t
 npx nx docker-build image             # the container image (needs Docker; add-deployment)
 npx playwright install chromium       # once: Playwright's Chromium into its cache folder (~/.cache/ms-playwright)
 npm run e2e                           # = npx nx e2e e2e: builds api, web, cli, then a review round and a plan built into v2, end to end
-npx nx run-many -t lint typecheck build e2e -p site  # the website: built, and its smoke test under /changebook/
+npx nx run-many -t lint typecheck build e2e -p site  # the website: built, and its smoke test
 node scripts/make-example.mjs         # remakes examples/hello-bundle{,-v2} and hello-plan{,-v2} from throwaway git repositories
 node scripts/make-patch-fixtures.mjs  # remakes the patch parser's fixture (packages/format/fixtures/patch)
 npx -y @fission-ai/openspec validate --all

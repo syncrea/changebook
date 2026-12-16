@@ -1,12 +1,13 @@
 import mdx from '@astrojs/mdx';
 import { defineConfig } from 'astro/config';
 
-// The changebook website, served by GitHub Pages at https://syncrea.ch/changebook (the organisation's Pages domain,
-// this repository's Pages under /changebook). Every internal link and asset goes through `import.meta.env.BASE_URL`.
+// The changebook website, served by GitHub Pages at https://changebook.syncrea.ch (this repository's Pages with its own
+// domain, set in the repository's Pages settings; https://syncrea.ch/changebook redirects there). Every internal link
+// and asset goes through `import.meta.env.BASE_URL`, so the site could move under a base path again.
 // https://docs.astro.build/en/reference/configuration-reference/
 export default defineConfig({
-  site: 'https://syncrea.ch',
-  base: '/changebook',
+  site: 'https://changebook.syncrea.ch',
+  base: '/',
   output: 'static',
   trailingSlash: 'ignore',
   build: {

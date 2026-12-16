@@ -14,7 +14,7 @@ Do you often push changes just to see your diff? A draft pull request is a decen
 review your work, not for your own last look, and with agents that last look matters more and more. changebook is the
 place for it, before anything goes to a pull request: a story instead of a description, linked to the code it explains.
 
-Website: [syncrea.ch/changebook](https://syncrea.ch/changebook)
+Website: [changebook.syncrea.ch](https://changebook.syncrea.ch)
 
 ![The change view: a walkthrough step by step, a decision of the design open beside it](docs/design/look-and-feel/shots/e/1280x800.png)
 

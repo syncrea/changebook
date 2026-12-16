@@ -21,7 +21,7 @@ export const repoFile = (path: string): string =>
   `${SITE.repositoryUrl}/blob/main/${path}`;
 
 /**
- * A path of this site under its base (`/changebook`): `withBase('get-started/')` is `/changebook/get-started/`,
+ * A path of this site under its base (`/`, from astro.config.mjs): `withBase('get-started/')` is `/get-started/`,
  * `withBase('')` the home page. Every internal link and asset goes through it.
  */
 export const withBase = (path: string): string =>

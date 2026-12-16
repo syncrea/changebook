@@ -4,8 +4,8 @@ import { fileURLToPath } from 'node:url';
 
 import { expect, test, type Page } from '@playwright/test';
 
-/** The site's base path: GitHub Pages serves this repository's site at https://syncrea.ch/changebook/. */
-const BASE = '/changebook/';
+/** The site's base path: GitHub Pages serves this repository's site at https://changebook.syncrea.ch/. */
+const BASE = '/';
 
 const ROUTES = [
   { path: BASE, heading: 'Own what your agents build.' },

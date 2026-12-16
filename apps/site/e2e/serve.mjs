@@ -1,5 +1,5 @@
 /**
- * Serves `dist/` the way GitHub Pages serves this repository's site: under `/changebook/` (the base of
+ * Serves `dist/` the way GitHub Pages serves this repository's site: under `/` (the base of
  * astro.config.mjs), directory index files, 404.html for unknown paths. Anything outside the base is a 404, so a link
  * or asset that forgets the base fails the smoke tests. `astro preview` detaches into the background in
  * non-interactive shells, which Playwright cannot manage.
@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = resolve(fileURLToPath(new URL('../dist', import.meta.url)));
 const port = Number(process.env.PORT ?? 4329);
-const BASE = '/changebook/';
+const BASE = '/';
 
 const TYPES = {
   '.html': 'text/html; charset=utf-8',

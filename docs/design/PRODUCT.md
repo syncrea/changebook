@@ -43,7 +43,7 @@ feedback rounds, every change kept to revisit, and exactly what changed between 
 anything goes to a pull request: many developers push and open a draft pull request or merge request only to see
 their change as a diff, which gives a description, not a story, and explanations that do not link to the code. The
 website's hook asks: "Do you often push changes just to see your diff?" The website
-(`apps/site`, https://syncrea.ch/changebook) says this to developers and leads who use coding agents.
+(`apps/site`, https://changebook.syncrea.ch) says this to developers and leads who use coding agents.
 
 ## Operating Context
 

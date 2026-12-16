@@ -1,6 +1,6 @@
 # The website (apps/site): built and smoke-tested on every pull request and every push to main; deployed to GitHub
 # Pages from main only. Without a custom domain, this repository's Pages appear under the organisation's Pages domain
-# at https://syncrea.ch/changebook (astro.config.mjs: `site` and `base`).
+# at https://changebook.syncrea.ch (astro.config.mjs: `site`; the domain is set in the repository's Pages settings).
 #
 # Third-party actions are pinned by commit hash (the version in the comment), as in ci.yml.
 name: Site
@@ -53,7 +53,7 @@ jobs:
           key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
       - run: npx playwright install --with-deps chromium
 
-      - name: Smoke tests, served under /changebook/
+      - name: Smoke tests
         run: npx nx e2e site
         env:
           CI: 'true'
