@@ -163,6 +163,28 @@ test('the Changes and Spec tabs', async () => {
       .first(),
   ).toBeVisible();
   await shot(page, '04-changes');
+  // The files of one step, kept in the URL; "Not in the story" holds the OpenSpec documents no step refers to.
+  const main = page.getByRole('main');
+  const greet = main.locator('[data-file="src/greet.ts"]');
+  const steps = page.getByLabel('Show the files of');
+  await steps.selectOption({
+    label: '2 · Then the command line passes it on (1)',
+  });
+  await expect(page).toHaveURL(/step=then-the-command-line-passes-it-on/);
+  await expect(page).toHaveURL(/tab=changes/);
+  await expect(main.locator('[data-file]')).toHaveCount(1);
+  await expect(greet).toBeVisible();
+  await page.reload();
+  await expect(steps).toHaveValue('then-the-command-line-passes-it-on');
+  await expect(greet).toBeVisible();
+  await shot(page, '04b-changes-by-step');
+  await steps.selectOption({ label: 'Not in the story (4)' });
+  await expect(page).toHaveURL(/step=none/);
+  await expect(main.locator(`[data-file="${DESIGN}"]`)).toBeVisible();
+  await expect(greet).toHaveCount(0);
+  await steps.selectOption({ label: 'All changes (5)' });
+  await expect(page).not.toHaveURL(/step=/);
+  await expect(main.locator('[data-file]')).toHaveCount(5);
   await tabs.getByRole('link', { name: 'Spec' }).click();
   await expect(page).toHaveURL(/tab=spec/);
   await page
