@@ -146,13 +146,6 @@ img {
   padding: 0 var(--gutter);
 }
 
-.sheet {
-  background: var(--color-paper);
-  border-radius: var(--radius-sheet);
-  box-shadow: var(--shadow-sheet);
-  padding: 48px;
-}
-
 .section-head h2 {
   margin: 0 0 8px;
   font-size: 24px;
@@ -250,9 +243,6 @@ img {
   }
   body {
     font-size: 15.5px;
-  }
-  .sheet {
-    padding: 24px 20px;
   }
 }
 
