@@ -10,6 +10,10 @@ for that review, in place of a Markdown file in the repository and some code che
 through a change (or through a plan, before it is built), feedback that goes back to the agent by itself, every version
 with its feedback rounds, kept so you can come back to it, and exactly what changed between versions.
 
+Do you often push changes just to see your diff? A draft pull request is a decent view, but it is made for others to
+review your work, not for your own last look, and with agents that last look matters more and more. changebook is the
+place for it, before anything goes to a pull request: a story instead of a description, linked to the code it explains.
+
 Website: [syncrea.ch/changebook](https://syncrea.ch/changebook)
 
 ![The change view: a walkthrough step by step, a decision of the design open beside it](docs/design/look-and-feel/shots/e/1280x800.png)

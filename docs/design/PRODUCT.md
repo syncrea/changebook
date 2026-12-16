@@ -39,7 +39,10 @@ The problem it answers: the two biggest issues with AI-generated work are owners
 estimate around 70% of the effort goes into verifying what agents produced, and that verifying is how a person comes
 to own the result. changebook is made for that review, in place of a Markdown file in the repository and code checked
 alone: guided journeys through a change or a plan, feedback that goes back to the agent by itself, versions with their
-feedback rounds, every change kept to revisit, and exactly what changed between versions. The website
+feedback rounds, every change kept to revisit, and exactly what changed between versions. It is also the place for the final review of one's own (agent's) work before
+anything goes to a pull request: many developers push and open a draft pull request or merge request only to see
+their change as a diff, which gives a description, not a story, and explanations that do not link to the code. The
+website's hook asks: "Do you often push changes just to see your diff?" The website
 (`apps/site`, https://syncrea.ch/changebook) says this to developers and leads who use coding agents.
 
 ## Operating Context
