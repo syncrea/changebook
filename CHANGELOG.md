@@ -1,3 +1,10 @@
+## v0.5.1 — 2026-12-16
+
+### Improvements & fixes
+
+- The Changes tab can show the files of one walkthrough step, or the changed files no step mentions ("Not in the story"); the choice is in the link (`?step=`).
+- **`changebook comments --wait` waits for the next review after you have read one.** Reading the reviews with plain `changebook comments` (or `--json`) now counts as having seen them, so a wait afterwards no longer prints them again at once, for example in a bundle folder an agent pulled and worked through.
+
 ## v0.5.0 — 2026-12-16
 
 ### New
