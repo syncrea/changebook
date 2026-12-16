@@ -293,6 +293,41 @@ describe('feedback', () => {
     expect(json.threads).toEqual([]);
   });
 
+  it('--wait after plain comments waits for the next review instead of printing the one already read', async () => {
+    await publishV1();
+    server.review('hello-name', {
+      verdict: 'request-changes',
+      body: 'Nearly.',
+    });
+    expect((await run(['comments'])).stdout).toContain('Nearly.');
+    expect(
+      JSON.parse(repo.read('.changebook/hello-name/.state.json')),
+    ).toMatchObject({ seenRound: 1 });
+    expect((await run(['comments', '--wait', '1'])).stdout).toBe(
+      'no feedback yet\n',
+    );
+    server.review('hello-name', { verdict: 'approve', body: 'Good now.' });
+    const waited = await run(['comments', '--wait', '1']);
+    expect(waited.stdout).toMatch(/^review 2 on v1: approve by Owner/);
+    expect(waited.stdout).not.toContain('Nearly.');
+  });
+
+  it('--json counts as read too, and an older review shown again never lowers the mark', async () => {
+    await publishV1();
+    server.review('hello-name', { verdict: 'comment', body: 'First.' });
+    server.review('hello-name', { verdict: 'comment', body: 'Second.' });
+    await run(['comments', '--json']);
+    const state = (): unknown =>
+      JSON.parse(repo.read('.changebook/hello-name/.state.json'));
+    expect(state()).toMatchObject({ seenRound: 2 });
+    repo.write(
+      '.changebook/hello-name/.state.json',
+      JSON.stringify({ ...(state() as object), seenRound: 5 }),
+    );
+    await run(['comments']);
+    expect(state()).toMatchObject({ seenRound: 5 });
+  });
+
   it('--wait rides out a server that is briefly unavailable and prints the review that comes after', async () => {
     await publishV1();
     server.reviewOutages = 2;

@@ -29541,9 +29541,13 @@ var printReviews = async (ctx, client, bundle, reviews, json2) => {
       ctx.out("");
       await printThreads(ctx, client, bundle.id, threadsOf(review));
     }
+  await markSeen(bundle, reviews);
+};
+var markSeen = async (bundle, reviews) => {
+  if (bundle.folder === void 0 || reviews.length === 0) return;
+  const seen = (await readState(bundle.folder.dir)).seenRound ?? 0;
   const last = Math.max(...reviews.map((r) => r.round));
-  if (bundle.folder !== void 0)
-    await updateState(bundle.folder.dir, { seenRound: last });
+  if (last > seen) await updateState(bundle.folder.dir, { seenRound: last });
 };
 var RETRY_PAUSES = [1, 2, 5, 15, 30];
 var POLL_GRACE_MS = 3e4;
@@ -29610,10 +29614,12 @@ var comments = async (ctx, bundle, options) => {
         2
       )
     );
+    await markSeen(bundle, shown);
     return;
   }
   for (const review of shown) ctx.out(`${reviewText(review)}
 `);
+  await markSeen(bundle, shown);
   if (threads.length === 0)
     ctx.out(`no ${state === "all" ? "" : `${state} `}threads`);
   else await printThreads(ctx, client, bundle.id, threads);

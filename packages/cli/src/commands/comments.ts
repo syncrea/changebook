@@ -136,6 +136,7 @@ const reviewText = (review: Review): string =>
  * The reviews plain `changebook comments` shows next to the threads, so a relayed review is never lost: every
  * review sent since the latest version was published (its verdict and body, even an approve with no thread), and
  * every earlier review with a thread among the listed ones; with `--state all`, every review. In round order.
+ * The folder counts what it shows as seen, so `--wait` afterwards waits for the next review.
  */
 export const reviewsToShow = (
   reviews: readonly Review[],
@@ -204,9 +205,21 @@ const printReviews = async (
       ctx.out('');
       await printThreads(ctx, client, bundle.id, threadsOf(review));
     }
+  await markSeen(bundle, reviews);
+};
+
+/**
+ * Records in the bundle folder that the reviews just printed were seen, so a later `--wait` waits for the next one
+ * instead of printing them again. Never lowers the mark: plain `comments` may print an older review beside newer ones.
+ */
+const markSeen = async (
+  bundle: FeedbackBundle,
+  reviews: readonly Review[],
+): Promise<void> => {
+  if (bundle.folder === undefined || reviews.length === 0) return;
+  const seen = (await readState(bundle.folder.dir)).seenRound ?? 0;
   const last = Math.max(...reviews.map((r) => r.round));
-  if (bundle.folder !== undefined)
-    await updateState(bundle.folder.dir, { seenRound: last });
+  if (last > seen) await updateState(bundle.folder.dir, { seenRound: last });
 };
 
 /** Pauses, in seconds, before trying again after the server could not be reached during a wait; the last repeats. */
@@ -312,9 +325,11 @@ export const comments = async (
         2,
       ),
     );
+    await markSeen(bundle, shown);
     return;
   }
   for (const review of shown) ctx.out(`${reviewText(review)}\n`);
+  await markSeen(bundle, shown);
   if (threads.length === 0)
     ctx.out(`no ${state === 'all' ? '' : `${state} `}threads`);
   else await printThreads(ctx, client, bundle.id, threads);
