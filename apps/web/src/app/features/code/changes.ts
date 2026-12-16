@@ -154,3 +154,99 @@ export const stepFile = (
   if (at === -1) return step === 1 ? order[0] : order.at(-1);
   return order[Math.min(order.length - 1, Math.max(0, at + step))];
 };
+
+/** The `?step=` of the files no step refers to ("Not in the story"). */
+export const NOT_IN_STORY = 'none';
+
+/** A step's files in the Changes tab's step filter. */
+export interface StepFiles {
+  /** The step's slug: its `?step=`. */
+  readonly slug: string;
+  /** `Intro`, or its number and heading: `1 · First the greeting takes a name`. */
+  readonly label: string;
+  /** The touched files the step refers to, by their path after the change, in the order of the patch. */
+  readonly files: readonly string[];
+  /** The context files the step refers to, in the order of the index. */
+  readonly context: readonly string[];
+}
+
+/** The Changes tab's step filter: the steps that refer to files, and the touched files no step refers to. */
+export interface StoryFiles {
+  readonly steps: readonly StepFiles[];
+  /** The touched files no step refers to ("Not in the story"), in the order of the patch. */
+  readonly untold: readonly string[];
+}
+
+/** The step a reference is made in, when it is made in the walkthrough (`walk:<step>/<block>[/<node>]`). */
+const stepOfPlace = (place: string): string | undefined => {
+  const parsed = parseTarget(place);
+  return parsed.ok && parsed.value.kind === 'walk'
+    ? parsed.value.step
+    : undefined;
+};
+
+/**
+ * Which files each walkthrough step refers to (the Changes tab's step filter): every reference made in a step (a
+ * text link, an image or a diagram click) whose target resolves to a `patch:` or `code:` reference of a touched file
+ * or a context file. Links between steps are not followed; references from OpenSpec documents and unresolved ones
+ * do not count. Steps that refer to no file are left out; `untold` lists the touched files no step refers to.
+ */
+export const filesByStep = (index: VersionIndex): StoryFiles => {
+  const touched = new Map<string, Set<string>>();
+  const context = new Map<string, Set<string>>();
+  for (const use of index.refs) {
+    if (use.target === undefined) continue;
+    const step = stepOfPlace(use.place);
+    if (step === undefined) continue;
+    const parsed = parseTarget(use.target);
+    if (
+      !parsed.ok ||
+      (parsed.value.kind !== 'patch' && parsed.value.kind !== 'code')
+    )
+      continue;
+    const path = parsed.value.path;
+    const file = findTouchedFile(index, path);
+    const into =
+      file !== undefined
+        ? touched
+        : parsed.value.kind === 'code' && index.context.includes(path)
+          ? context
+          : undefined;
+    if (into === undefined) continue;
+    const paths = into.get(step) ?? new Set<string>();
+    paths.add(file?.path ?? path);
+    into.set(step, paths);
+  }
+  const told = new Set([...touched.values()].flatMap((paths) => [...paths]));
+  const steps = (index.walkthrough?.steps ?? []).flatMap((step, n) => {
+    const files = touched.get(step.slug);
+    const contextFiles = context.get(step.slug);
+    if (files === undefined && contextFiles === undefined) return [];
+    return [
+      {
+        slug: step.slug,
+        label: step.heading === '' ? 'Intro' : `${n} · ${step.heading}`,
+        files: index.files
+          .map((f) => f.path)
+          .filter((path) => files?.has(path) === true),
+        context: index.context.filter(
+          (path) => contextFiles?.has(path) === true,
+        ),
+      },
+    ];
+  });
+  return {
+    steps,
+    untold: index.files.map((f) => f.path).filter((path) => !told.has(path)),
+  };
+};
+
+/** The files a `?step=` shows, or null for all of them (no `?step=`, or one this version does not have). */
+export const stepFilter = (
+  story: StoryFiles,
+  step: string | null,
+): Pick<StepFiles, 'files' | 'context'> | null => {
+  if (step === null || story.steps.length === 0) return null;
+  if (step === NOT_IN_STORY) return { files: story.untold, context: [] };
+  return story.steps.find((s) => s.slug === step) ?? null;
+};

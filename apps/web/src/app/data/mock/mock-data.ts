@@ -106,11 +106,12 @@ const LARGE_LINES = 20;
 /**
  * Version 1 of a large change made in memory (lean-version-index): `count` modified files of 20 lines whose tenth
  * line changes, so each diff has one hunk with hidden lines before and after it. For specs of the Changes tab with
- * more files than start open.
+ * more files than start open. `walkthrough` replaces its one-line story.
  */
 export const largeVersionOf = (
   count: number,
   id = 'a-large-change',
+  walkthrough?: string,
 ): MockVersion => {
   const texts: Record<string, string> = {};
   const patch: string[] = [];
@@ -148,6 +149,7 @@ export const largeVersionOf = (
   }
   texts['changes.patch'] = `${patch.join('\n')}\n`;
   texts['walkthrough.md'] =
+    walkthrough ??
     `# A large change\n\nIt touches ${count} files, the first is [this one](patch:${largePath(0)}).\n`;
   const json = JSON.parse(
     examples['hello-bundle']['bundle.json'],
