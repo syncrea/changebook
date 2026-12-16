@@ -35,6 +35,13 @@ agent gets feedback anchored precisely enough to act on without asking back.
 A review tool where the _story_ is the primary artifact and the diff is evidence for it, not the other way around.
 Every sentence, diagram node, requirement and design decision is cross-linked both ways with the patch.
 
+The problem it answers: the two biggest issues with AI-generated work are ownership and verification. By the owner's
+estimate around 70% of the effort goes into verifying what agents produced, and that verifying is how a person comes
+to own the result. changebook is made for that review, in place of a Markdown file in the repository and code checked
+alone: guided journeys through a change or a plan, feedback that goes back to the agent by itself, versions with their
+feedback rounds, every change kept to revisit, and exactly what changed between versions. The website
+(`apps/site`, https://syncrea.ch/changebook) says this to developers and leads who use coding agents.
+
 ## Operating Context
 
 - An agent publishes a **bundle** per change: a progressive walkthrough (Markdown + Mermaid, told like a demo), the
