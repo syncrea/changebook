@@ -16,6 +16,7 @@
     "e2e": "nx e2e e2e",
     "local": "nx build-npm cli && CHANGEBOOK_DATA=tmp/local node packages/cli/dist/bin/changebook serve --port 4381",
     "local:open": "CHANGEBOOK_DATA=tmp/local CHANGEBOOK_URL= node packages/cli/dist/bin/changebook open",
+    "local:claude": "nx build cli && node scripts/local-claude.mjs",
     "release": "node scripts/release.mjs",
     "release:dry": "node scripts/release.mjs --dry-run",
     "release:plan": "nx release plan --only-touched=false",

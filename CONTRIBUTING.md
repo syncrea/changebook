@@ -40,6 +40,11 @@ delete the folder to start over). `npm run local:open` opens the web there, logg
 with `CHANGEBOOK_DATA=tmp/local` and `CHANGEBOOK_URL` unset: the CLI then finds the server and its passphrase in the
 data folder. The port keeps it apart from an installed `changebook serve` on 4380.
 
+`npm run local:claude` starts Claude Code on the same server with this checkout's plugin: the skill and the CLI from
+`plugin/` (built first) stand in for an installed `changebook` plugin for that session only, and the session's
+settings point the CLI at `tmp/local`, also when your own settings set `CHANGEBOOK_URL`. Arguments after `--` go on to
+`claude` (`npm run local:claude -- --resume`). Start `npm run local` first.
+
 The CLI is committed as a bundle (`plugin/bin/`) with its third-party notices (`plugin/THIRD_PARTY_NOTICES.md`): after
 a change to `packages/cli` or `packages/format`, run `npx nx build cli` and commit the result. A spec fails when they
 are stale.
