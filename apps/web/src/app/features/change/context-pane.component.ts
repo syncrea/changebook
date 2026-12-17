@@ -1,11 +1,4 @@
-import {
-  Component,
-  computed,
-  ElementRef,
-  inject,
-  input,
-  output,
-} from '@angular/core';
+import { Component, computed, input, output } from '@angular/core';
 import type { Reference, VersionIndex } from '@changebook/format';
 import type { Thread } from '@changebook/format/contract';
 
@@ -17,6 +10,7 @@ import { IconComponent } from '../../shared/icon.component';
 import type { IconName } from '../../shared/icons';
 import { PaneContentHostDirective } from '../../shared/pane/pane-content-host.directive';
 import type { PaneContentOutputs } from '../../shared/pane/pane-content';
+import { ResizeHandleDirective } from '../../shared/resize-handle.directive';
 import { ReferencedByComponent } from './referenced-by.component';
 
 const KIND_ICONS: Readonly<Record<Reference['kind'], IconName>> = {
@@ -49,6 +43,7 @@ const TAB_LABELS = {
     IconComponent,
     PaneContentHostDirective,
     ReferencedByComponent,
+    ResizeHandleDirective,
   ],
   host: {
     class:
@@ -62,15 +57,11 @@ const TAB_LABELS = {
   },
   template: `
     <div
-      class="absolute inset-y-0 -left-1 z-10 w-2 cursor-col-resize max-wide:hidden"
-      role="separator"
-      aria-orientation="vertical"
+      appResizeHandle
+      edge="left"
+      class="absolute inset-y-0 -left-1 z-10 w-2 max-wide:hidden"
       aria-label="Resize the pane"
-      tabindex="0"
-      (pointerdown)="startResize($event)"
-      (keydown.arrowleft)="nudge(24)"
-      (keydown.arrowright)="nudge(-24)"
-      (dblclick)="widthChange.emit(null)"
+      (widthChange)="widthChange.emit($event)"
     ></div>
     <div
       class="mx-auto mt-2 hidden h-1 w-9 shrink-0 rounded-full bg-edge max-phone:block"
@@ -158,8 +149,6 @@ const TAB_LABELS = {
   `,
 })
 export class ContextPaneComponent {
-  readonly #host = inject<ElementRef<HTMLElement>>(ElementRef);
-
   readonly reference = input.required<string>();
   readonly parsed = input.required<Reference>();
   readonly heading = input.required<PaneHeading>();
@@ -184,28 +173,4 @@ export class ContextPaneComponent {
     () => !isContextReference(this.index(), this.parsed()),
   );
   readonly tabLabel = computed(() => TAB_LABELS[homeTabOf(this.parsed().kind)]);
-
-  startResize(event: PointerEvent): void {
-    event.preventDefault();
-    const handle = event.target as HTMLElement;
-    handle.setPointerCapture(event.pointerId);
-    const startX = event.clientX;
-    const startWidth = this.#host.nativeElement.getBoundingClientRect().width;
-    const move = (moved: PointerEvent): void =>
-      this.widthChange.emit(startWidth + (startX - moved.clientX));
-    const end = (): void => {
-      handle.removeEventListener('pointermove', move);
-      handle.removeEventListener('pointerup', end);
-      handle.removeEventListener('pointercancel', end);
-    };
-    handle.addEventListener('pointermove', move);
-    handle.addEventListener('pointerup', end);
-    handle.addEventListener('pointercancel', end);
-  }
-
-  nudge(by: number): void {
-    this.widthChange.emit(
-      this.#host.nativeElement.getBoundingClientRect().width + by,
-    );
-  }
 }
