@@ -329,6 +329,7 @@ Quiet, compact, labelled with an icon and a word.
 - Diff rows are 12.5px/20px mono with a 40px line-number gutter. Added and removed rows take the diff fills; the referenced range takes the highlighter with Mark Edge rules above and below and a 3px gutter bar.
 - **Unchanged files:** a file the story refers to that the change does not touch opens whole like a touched file's whole view, but with no row in a diff fill; the facts line says "Unchanged" (Graphite, semibold) and "shown because the story refers to it" (Mist), the subtitle "Lines 4–8 · unchanged". It has no "Open in" tool: the pane is its one place.
 - **File tree:** under the touched files, after a Seam rule, a Mist label "Referenced, unchanged" heads the unchanged files the story refers to, each with a plain lucide file icon in Mist and no counts; choosing one opens it in the pane.
+- **File tree width:** beside the diffs the tree is 272px wide; its right edge (a handle in the gap, as the pane's left edge) drags it wider, up to what leaves the diffs 480px, so long file names show in full. Arrow keys nudge it, a double click takes it back to 272px, and the width is remembered in `localStorage`. Where the tree stacks above the diffs there is no handle.
 
 ### Figures
 

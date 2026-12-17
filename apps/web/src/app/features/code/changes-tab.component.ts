@@ -8,6 +8,7 @@ import {
   inject,
   signal,
   untracked,
+  viewChild,
 } from '@angular/core';
 import { Router } from '@angular/router';
 import { formatReference } from '@changebook/format';
@@ -19,6 +20,7 @@ import { placedTarget, ThreadsStore } from '../../data/threads.store';
 import { VersionStore } from '../../data/version.store';
 import { ButtonDirective } from '../../shared/button.directive';
 import { FieldDirective } from '../../shared/field.directive';
+import { ResizeHandleDirective } from '../../shared/resize-handle.directive';
 import {
   dockedThreads,
   lineCoverage,
@@ -49,6 +51,7 @@ import {
 import { FileDiffComponent } from './file-diff.component';
 import { contextTree, fileTree, treeOrder } from './file-tree';
 import { FileTreeComponent } from './file-tree.component';
+import { clampTreeWidth, storedTreeWidth, TREE_WIDTH_KEY } from './tree-width';
 
 /** The localStorage key of the diff layout (unified or split, add-web D6). */
 export const DIFF_MODE_KEY = 'changebook.diffMode';
@@ -98,6 +101,7 @@ interface FileDocked {
     FileDiffComponent,
     FileTreeComponent,
     IconComponent,
+    ResizeHandleDirective,
   ],
   host: { class: 'block @container' },
   template: `
@@ -179,23 +183,36 @@ interface FileDocked {
         </div>
       </div>
       <div
-        class="grid items-start gap-5 @4xl:grid-cols-[--spacing(68)_minmax(0,1fr)]"
+        #grid
+        class="grid items-start gap-5 @4xl:grid-cols-[max(--spacing(68),min(var(--tree-w,0px),100%-500px))_minmax(0,1fr)]"
+        [style.--tree-w]="treeWidth() === null ? null : treeWidth() + 'px'"
       >
-        <nav
-          class="sheet max-h-below-bar-10 overflow-auto p-2.5 @4xl:sticky @4xl:top-bar-5 @4xl:block max-phone:mx-4"
+        <div
+          class="relative @4xl:sticky @4xl:top-bar-5 @4xl:block max-phone:mx-4"
           [class.hidden]="!treeOpen()"
-          aria-label="Files"
         >
-          <app-file-tree
-            [nodes]="tree()"
-            [context]="contextTree()"
-            [current]="current()"
-            [query]="query()"
-            (queryChange)="query.set($event)"
-            (fileSelect)="goTo($event)"
-            (contextSelect)="openContext($event)"
-          />
-        </nav>
+          <nav
+            class="sheet max-h-below-bar-10 overflow-auto p-2.5"
+            aria-label="Files"
+          >
+            <app-file-tree
+              [nodes]="tree()"
+              [context]="contextTree()"
+              [current]="current()"
+              [query]="query()"
+              (queryChange)="query.set($event)"
+              (fileSelect)="goTo($event)"
+              (contextSelect)="openContext($event)"
+            />
+          </nav>
+          <div
+            appResizeHandle
+            edge="right"
+            class="absolute inset-y-0 -right-3.5 z-10 hidden w-2 @4xl:block"
+            aria-label="Resize the file tree"
+            (widthChange)="resizeTree($event)"
+          ></div>
+        </div>
         <div class="flex min-w-0 flex-col gap-4">
           @for (entry of entries(); track entry.file.path) {
             <app-file-diff
@@ -261,6 +278,11 @@ export class ChangesTabComponent {
   );
   readonly query = signal('');
   readonly treeOpen = signal(false);
+  /** The file tree's width dragged by the reader (px), remembered; null for the default. */
+  readonly treeWidth = signal<number | null>(
+    storedTreeWidth(localStorage.getItem(TREE_WIDTH_KEY)),
+  );
+  readonly grid = viewChild<ElementRef<HTMLElement>>('grid');
   readonly current = signal<string | null>(null);
   /** Files folded or unfolded by the reader (else `startsCollapsed`). */
   readonly #folds = signal<ReadonlyMap<string, boolean>>(new Map());
@@ -544,6 +566,20 @@ export class ChangesTabComponent {
       localStorage.setItem(DIFF_MODE_KEY, mode);
     } catch {
       // A browser without storage keeps the choice for this page only.
+    }
+  }
+
+  /** Sets the file tree's width from a drag or a key, kept within the tab; null goes back to the default. */
+  resizeTree(width: number | null): void {
+    const room = this.grid()?.nativeElement.getBoundingClientRect().width;
+    const clamped =
+      width === null || room === undefined ? null : clampTreeWidth(width, room);
+    this.treeWidth.set(clamped);
+    try {
+      if (clamped === null) localStorage.removeItem(TREE_WIDTH_KEY);
+      else localStorage.setItem(TREE_WIDTH_KEY, String(clamped));
+    } catch {
+      // A browser without storage keeps the width for this page only.
     }
   }
 
