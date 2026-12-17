@@ -1,3 +1,19 @@
+## v0.6.0 — 2026-12-17
+
+### New
+
+- **What's new, in the app.** The app bar shows the version of the changebook you are using, beside Keys; a click on it
+  opens the changelog, newest release first.
+
+  **Long file names in full.** The Changes tab's file tree can be made wider: drag its edge beside the diffs, or focus it
+  and use the arrow keys; a double click takes it back. The width is remembered.
+
+
+### Improvements & fixes
+
+- The comment composer's "Add to feedback" button and its menu arrow are one height again, and Cancel, "Review and send" and the pane's "Open in" are the compact size they were meant to be.
+- The server names its real version in `GET /api/meta`, which the app bar now shows: it said 0.0.1 until now.
+
 ## v0.5.1 — 2026-12-16
 
 ### Improvements & fixes
