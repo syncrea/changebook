@@ -112,7 +112,7 @@ const TAB_LABELS = {
             type="button"
             appButton
             variant="ghost"
-            class="h-7.5"
+            size="compact"
             (click)="openInTab.emit(reference())"
           >
             <app-icon name="open-tab" /><span class="max-phone:hidden"

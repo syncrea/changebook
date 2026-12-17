@@ -14,8 +14,12 @@ export type ButtonVariant =
   | 'danger'
   | 'changes';
 
-/** `md`: 34 px, the header and dialogs. `sm`: 28 px, inside threads and the pane. `icon`/`icon-sm`: squares. */
-export type ButtonSize = 'md' | 'sm' | 'icon' | 'icon-sm';
+/**
+ * `md`: 34 px, the header and dialogs. `compact`: 30 px with `md`'s type, the composer, the feedback bar and the
+ * pane's header (beside `icon-sm`). `sm`: 28 px, inside threads and the pane. `icon`/`icon-sm`: 34/30 px squares.
+ * Pick a size rather than overriding the height with a class: the size's own height wins.
+ */
+export type ButtonSize = 'md' | 'compact' | 'sm' | 'icon' | 'icon-sm';
 
 const BASE =
   'inline-flex items-center justify-center gap-2 whitespace-nowrap border font-medium no-underline ' +
@@ -35,6 +39,7 @@ const VARIANTS: Readonly<Record<ButtonVariant, string>> = {
 
 const SIZES: Readonly<Record<ButtonSize, string>> = {
   md: 'h-8.5 rounded-control px-3 text-button',
+  compact: 'h-7.5 rounded-control px-3 text-button',
   sm: 'h-7 rounded-control px-2.5 text-label',
   icon: 'size-8.5 shrink-0 rounded-control p-0',
   'icon-sm': 'size-7.5 shrink-0 rounded-control p-0',

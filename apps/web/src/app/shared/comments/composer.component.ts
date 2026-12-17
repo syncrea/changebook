@@ -106,7 +106,8 @@ export interface ComposerCancel {
         <button
           type="button"
           appButton
-          class="h-7.5 max-phone:mr-auto"
+          size="compact"
+          class="max-phone:mr-auto"
           (click)="leave()"
         >
           Cancel
@@ -116,7 +117,7 @@ export interface ComposerCancel {
             type="submit"
             appButton
             variant="pencil"
-            class="h-7.5"
+            size="compact"
             aria-keyshortcuts="Control+Enter"
             [class.rounded-r-none]="decision() === null"
             [disabled]="empty() || busy()"

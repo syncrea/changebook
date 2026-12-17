@@ -98,7 +98,8 @@ import { KeyDirective } from '../key.directive';
         <button
           type="button"
           appButton
-          class="h-7.5 shrink-0 border-paper"
+          size="compact"
+          class="shrink-0 border-paper"
           (click)="review.emit()"
         >
           <app-icon name="send" />Review and send
