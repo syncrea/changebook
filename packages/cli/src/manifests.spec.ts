@@ -28,6 +28,10 @@ describe('one version for the whole product (add-public-release D6)', () => {
     const root = tempDir();
     onTestFinished(() => rmSync(root, { recursive: true, force: true }));
     writeJson(root, 'packages/cli/package.json', { version: '0.4.0' });
+    writeJson(root, 'apps/api/package.json', { version: '0.0.1' });
+    writeJson(root, 'package-lock.json', {
+      packages: { 'apps/api': { name: '@changebook/api', version: '0.0.1' } },
+    });
     writeJson(root, 'plugin/.claude-plugin/plugin.json', { version: '0.3.0' });
     writeJson(root, '.claude-plugin/marketplace.json', {
       metadata: { version: '0.3.0' },
@@ -43,6 +47,12 @@ describe('one version for the whole product (add-public-release D6)', () => {
 
     expect(sync('0.4.0', '--root', root).status).toBe(0);
     expect(sync('--check', '--root', root).status).toBe(0);
+    expect(readJson(root, 'apps/api/package.json')).toEqual({
+      version: '0.4.0',
+    });
+    expect(readJson(root, 'package-lock.json')).toEqual({
+      packages: { 'apps/api': { name: '@changebook/api', version: '0.4.0' } },
+    });
     expect(readJson(root, 'plugin/.claude-plugin/plugin.json')).toEqual({
       version: '0.4.0',
     });

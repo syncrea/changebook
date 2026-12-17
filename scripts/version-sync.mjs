@@ -28,6 +28,27 @@ export const MANIFESTS = [
     write: (json, version) => ({ ...json, version }),
   },
   {
+    // The server's: `GET /api/meta` answers it as `serverVersion`, and the web shows it.
+    file: 'apps/api/package.json',
+    read: (json) => [json.version],
+    write: (json, version) => ({ ...json, version }),
+  },
+  {
+    // The lock's entry of the server's workspace (Nx updates the CLI's own entry, not this one).
+    file: 'package-lock.json',
+    read: (json) => [json.packages?.['apps/api']?.version].filter(Boolean),
+    write: (json, version) =>
+      json.packages?.['apps/api'] === undefined
+        ? json
+        : {
+            ...json,
+            packages: {
+              ...json.packages,
+              'apps/api': { ...json.packages['apps/api'], version },
+            },
+          },
+  },
+  {
     file: 'plugin/.claude-plugin/plugin.json',
     read: (json) => [json.version],
     write: (json, version) => ({ ...json, version }),
