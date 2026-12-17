@@ -37,7 +37,8 @@ One project or one test: `npx nx test format`, `npx nx test format -- -t "name"`
 To try the local build as it ships: `npm run local` builds the npm package (the CLI, the server and the web in
 `packages/cli/dist`) and serves it on `127.0.0.1:4381` until Ctrl+C, with its data in `tmp/local` (kept between runs;
 delete the folder to start over). `npm run local:open` opens the web there, logged in. Point an agent or the CLI at it
-with `CHANGEBOOK_URL=http://127.0.0.1:4381`; the port keeps it apart from an installed `changebook serve` on 4380.
+with `CHANGEBOOK_DATA=tmp/local` and `CHANGEBOOK_URL` unset: the CLI then finds the server and its passphrase in the
+data folder. The port keeps it apart from an installed `changebook serve` on 4380.
 
 The CLI is committed as a bundle (`plugin/bin/`) with its third-party notices (`plugin/THIRD_PARTY_NOTICES.md`): after
 a change to `packages/cli` or `packages/format`, run `npx nx build cli` and commit the result. A spec fails when they
