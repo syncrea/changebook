@@ -54,6 +54,8 @@ npx nx serve web                      # frontend dev server, passes /api on to t
 npx nx docker-build image             # the container image (needs Docker; add-deployment)
 npx playwright install chromium       # once: Playwright's Chromium into its cache folder (~/.cache/ms-playwright)
 npm run e2e                           # = npx nx e2e e2e: builds api, web, cli, then a review round and a plan built into v2, end to end
+npm run local                         # builds the npm package and serves it on 127.0.0.1:4381 (data in tmp/local), to try the local build
+npm run local:open                    # opens the web of `npm run local`, logged in
 npx nx run-many -t lint typecheck build e2e -p site  # the website: built, and its smoke test
 node scripts/make-example.mjs         # remakes examples/hello-bundle{,-v2} and hello-plan{,-v2} from throwaway git repositories
 node scripts/make-patch-fixtures.mjs  # remakes the patch parser's fixture (packages/format/fixtures/patch)

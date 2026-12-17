@@ -14,6 +14,8 @@
     "lint": "nx run-many -t lint && eslint scripts tools eslint.config.mjs",
     "format": "prettier --write .",
     "e2e": "nx e2e e2e",
+    "local": "nx build-npm cli && node packages/cli/dist/bin/changebook serve --port 4381 --data tmp/local",
+    "local:open": "node packages/cli/dist/bin/changebook open --server http://127.0.0.1:4381",
     "release": "node scripts/release.mjs",
     "release:dry": "node scripts/release.mjs --dry-run",
     "release:plan": "nx release plan --only-touched=false",
