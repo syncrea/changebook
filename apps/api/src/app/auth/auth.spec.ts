@@ -1,4 +1,4 @@
-import { readFile, stat } from 'node:fs/promises';
+import { readdir, readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import {
@@ -108,6 +108,25 @@ describe('auth', () => {
     expect(late.status).toBe(401);
     expect(late.body.code).toBe('unauthenticated');
     expect(await status('agent')).toBe(200);
+  });
+
+  it('finishes writing a last use before it closes', async () => {
+    const clock = { now: Date.parse('2026-12-14T10:00:00Z') };
+    const app = await backend.start({ auth: { now: () => clock.now } });
+    clock.now += 2 * DAY;
+    expect(
+      (await app.request('GET', apiPaths.session, { as: 'agent' })).status,
+    ).toBe(200);
+    await app.app.close();
+    expect(
+      (await readdir(app.dataDir)).filter((f) => f.endsWith('.tmp')),
+    ).toEqual([]);
+    const file = JSON.parse(
+      await readFile(join(app.dataDir, 'auth.json'), 'utf8'),
+    ) as { credentials: { lastUsedAt: string }[] };
+    expect(file.credentials.map((c) => c.lastUsedAt)).toContain(
+      new Date(clock.now).toISOString(),
+    );
   });
 
   it('lists tokens without their value and refuses a revoked one', async () => {

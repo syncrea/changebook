@@ -268,6 +268,14 @@ export class AuthService {
     return ok({ credential, secret });
   }
 
+  /**
+   * Waits for the writes of `auth.json` still running (a last use is written without the request waiting for it), so
+   * closing the server neither loses one nor leaves its temporary file behind.
+   */
+  async onModuleDestroy(): Promise<void> {
+    await this.#writing.catch(() => undefined);
+  }
+
   /** Changes the credentials and writes `auth.json`, one write after the other. */
   #change(
     change: (credentials: readonly Credential[]) => readonly Credential[],
