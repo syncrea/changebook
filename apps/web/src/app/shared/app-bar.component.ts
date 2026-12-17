@@ -1,6 +1,7 @@
-import { Component, input, output } from '@angular/core';
+import { Component, inject, Injector, input, output } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
+import { ServerVersion } from '../data/server-version';
 import { AvatarComponent } from './avatar.component';
 import { IconComponent } from './icon.component';
 import { KeyDirective } from './key.directive';
@@ -16,7 +17,8 @@ export interface Crumb {
 
 /**
  * The app bar (add-web D3): the notebook's spine, the one dark surface. The wordmark (home), the breadcrumb, the
- * keys button (`?`) and the session's avatar with logging out.
+ * version of the changebook (it opens the changelog), the keys button (`?`) and the session's avatar with logging
+ * out.
  */
 @Component({
   selector: 'app-app-bar',
@@ -74,6 +76,17 @@ export interface Crumb {
       </nav>
     }
     <span class="flex-1"></span>
+    @if (version(); as running) {
+      <button
+        type="button"
+        class="rounded-small border-0 bg-transparent px-1.5 py-1 font-mono text-label text-bar-muted hover:bg-paper/8 hover:text-paper max-phone:hidden"
+        [attr.aria-label]="'changebook v' + running + ': the changelog'"
+        title="Changelog"
+        (click)="openChangelog(running)"
+      >
+        v{{ running }}
+      </button>
+    }
     <button
       type="button"
       class="inline-flex items-center gap-1.5 rounded-small border-0 bg-transparent px-1.5 py-1 text-label text-bar-muted hover:bg-paper/8 hover:text-paper max-phone:hidden"
@@ -106,4 +119,14 @@ export class AppBarComponent {
 
   readonly keys = output();
   readonly logout = output();
+
+  readonly version = inject(ServerVersion).version;
+  readonly #injector = inject(Injector);
+
+  /** The changelog, loaded on first use (it is not part of the first page's bundle). */
+  openChangelog(version: string): void {
+    void import('./changelog-dialog.component').then((m) =>
+      m.openChangelogDialog(this.#injector, version),
+    );
+  }
 }

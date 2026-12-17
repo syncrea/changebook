@@ -347,6 +347,11 @@ Quiet, compact, labelled with an icon and a word.
 
 - As tall as the sticky bar (48px; 44px on phones), 14px 500 Graphite with a lucide icon; the current tab is Ink with a 2px Ink underline on the bar's crease rule. Counts in Mist; the feedback count in Pencil Text.
 
+### App Bar
+
+- The notebook's spine: 48px of Ink across the top, the one dark surface. At the left the wordmark (home) and the breadcrumb; at the right, quiet in the bar's muted text, the version of the changebook in Geist Mono ("v0.5.1"), Keys with its `?`, and the session's avatar with logging out.
+- The version opens the **changelog**: a dialog with the running version named under its title and the changelog of this build below it, newest release first, in a body that scrolls between Seam rules. The version and Keys are left out on phones.
+
 ### Comment Mode (signature)
 
 - Sheets show a 16px quad ruling in Pencil Grid, fading in over 260ms.

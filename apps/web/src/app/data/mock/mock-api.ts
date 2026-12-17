@@ -2,10 +2,14 @@ import { InjectionToken, type Provider } from '@angular/core';
 import {
   anchorPartsOf,
   compareVersions,
+  FORMATS,
+  INDEX_VERSION,
+  LIMITS,
   phaseOf,
   type Option,
 } from '@changebook/format';
 import {
+  API_VERSION,
   bundleListQuerySchema,
   createCommentBodySchema,
   createReviewBodySchema,
@@ -18,6 +22,7 @@ import {
   type BundleDetail,
   type BundleSummary,
   type Choice,
+  type MetaAnswer,
   type Reply,
   type Review,
   type Thread,
@@ -204,6 +209,14 @@ export class MockServer {
   #route(method: string, url: URL, body: unknown): Response {
     const path = url.pathname;
     if (path === '/api/health') return json(200, { ok: true });
+    if (path === '/api/meta')
+      return json(200, {
+        serverVersion: '0.0.0-mock',
+        apiVersion: API_VERSION,
+        formats: [...FORMATS],
+        limits: { ...LIMITS },
+        indexVersion: INDEX_VERSION,
+      } satisfies MetaAnswer);
     if (path === '/api/session') return this.#session(method, body);
     if (!this.signedIn) return refuse(401, 'unauthorized', 'Log in first.');
     if (path === '/api/bundles' && method === 'GET') return this.#list(url);

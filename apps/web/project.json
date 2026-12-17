@@ -8,6 +8,7 @@
   "targets": {
     "build": {
       "executor": "@angular/build:application",
+      "inputs": ["production", "^production", "{workspaceRoot}/CHANGELOG.md"],
       "outputs": ["{options.outputPath}"],
       "defaultConfiguration": "production",
       "options": {
@@ -31,7 +32,8 @@
             "output": "licenses/geist-mono"
           }
         ],
-        "styles": ["apps/web/src/styles.css"]
+        "styles": ["apps/web/src/styles.css"],
+        "loader": { ".md": "text" }
       },
       "configurations": {
         "production": {
