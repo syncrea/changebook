@@ -60,6 +60,7 @@ npm run local:claude                  # Claude Code with this checkout's plugin 
 npx nx run-many -t lint typecheck build e2e -p site  # the website: built, and its smoke test
 node scripts/make-example.mjs         # remakes examples/hello-bundle{,-v2} and hello-plan{,-v2} from throwaway git repositories
 node scripts/make-patch-fixtures.mjs  # remakes the patch parser's fixture (packages/format/fixtures/patch)
+node apps/site/screenshots/make.mjs   # remakes the website's screenshots from its demo change (after npx nx build-npm cli)
 npx -y @fission-ai/openspec validate --all
 npm run check:private                 # fails on private hosts, addresses and home paths (scripts/check-private.mjs)
 node scripts/third-party-notices.mjs  # checks the licence of every shipped package against the allowlist
