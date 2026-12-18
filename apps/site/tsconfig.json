@@ -1,7 +1,7 @@
 {
   "extends": "astro/tsconfigs/strict",
   "include": [".astro/types.d.ts", "**/*"],
-  "exclude": ["dist", "test-results", "playwright-report"],
+  "exclude": ["dist", "test-results", "playwright-report", "screenshots/demo"],
   "compilerOptions": {
     "noUnusedLocals": true,
     "noImplicitReturns": true,

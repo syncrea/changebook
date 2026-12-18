@@ -10,6 +10,7 @@ plugin/bin
 examples/**/changes.patch
 examples/**/files
 packages/format/fixtures
+apps/site/screenshots/demo
 .claude
 plugin/THIRD_PARTY_NOTICES.md
 CODE_OF_CONDUCT.md

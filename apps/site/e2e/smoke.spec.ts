@@ -24,9 +24,15 @@ const watch = (page: Page, origin: string): string[] => {
     if (!request.url().startsWith(origin) && !request.url().startsWith('data:'))
       problems.push(`loads from elsewhere: ${request.url()}`);
   });
-  page.on('requestfailed', (request) =>
-    problems.push(`failed: ${request.url()}`),
-  );
+  page.on('requestfailed', (request) => {
+    // A browser cancels its own requests for a film as it fetches it in parts, pauses it or scrolls past it.
+    if (
+      request.resourceType() === 'media' &&
+      request.failure()?.errorText === 'net::ERR_ABORTED'
+    )
+      return;
+    problems.push(`failed: ${request.url()}`);
+  });
   page.on('response', (response) => {
     if (response.status() >= 400)
       problems.push(`${response.status()}: ${response.url()}`);
@@ -369,6 +375,31 @@ test('the film stays still for visitors who asked for less motion', async ({
   expect(await film.evaluate((video: HTMLVideoElement) => video.paused)).toBe(
     true,
   );
+});
+
+test('a screenshot opens large in the lightbox, and the arrows go through them', async ({
+  page,
+}) => {
+  await page.goto(BASE);
+  const shots = page.locator('#screenshots a[data-shot]');
+  await expect(shots).toHaveCount(5);
+  await shots.nth(1).click();
+  const lightbox = page.getByRole('dialog', { name: 'Screenshot' });
+  await expect(lightbox).toBeVisible();
+  const image = lightbox.locator('img');
+  await expect(image).toHaveAttribute('src', /shots\/comment\.webp$/);
+  await expect
+    .poll(() => image.evaluate((img: HTMLImageElement) => img.naturalWidth))
+    .toBe(1920);
+  await expect(lightbox.locator('figcaption')).toHaveText(/^Comment mode/);
+  await page.keyboard.press('ArrowRight');
+  await expect(image).toHaveAttribute('src', /shots\/feedback\.webp$/);
+  await lightbox.getByRole('button', { name: 'Previous screenshot' }).click();
+  await expect(image).toHaveAttribute('src', /shots\/comment\.webp$/);
+  await page.keyboard.press('Escape');
+  await expect(lightbox).toBeHidden();
+  // The page stays where it was, the link that opened it focused again.
+  await expect(shots.nth(1)).toBeFocused();
 });
 
 test('the changelog shows every release of CHANGELOG.md, newest first', async ({

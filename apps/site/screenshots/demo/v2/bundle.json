@@ -1,0 +1,101 @@
+{
+  "format": 2,
+  "phase": "build",
+  "id": "rate-limit",
+  "version": 2,
+  "title": "Rate limit /v1 per API key",
+  "summary": "Every request under /v1 now counts against a per-client budget, 100 requests per minute by default (RATE_LIMIT and RATE_WINDOW_MS change it). The client is the API key when the request carries a known one, and the IP address otherwise, so customers behind one office NAT keep separate budgets and one key cannot dodge the limit from many addresses. Beyond the budget the API answers 429 with a Retry-After header; /health stays open for the load balancer.",
+  "repo": {
+    "name": "timesheet-api",
+    "branch": "rate-limit"
+  },
+  "base": "3c8589668a90653fb17875c6f082a4004b9fcd0d",
+  "head": "8af4a57271e40e9906f55571449165ad5fbca056",
+  "author": "Claude Code",
+  "status": "in-review",
+  "createdAt": "2026-12-18T00:16:25Z",
+  "files": [
+    {
+      "path": "README.md",
+      "change": "modified",
+      "additions": 3,
+      "deletions": 1,
+      "binary": false,
+      "before": true,
+      "after": true
+    },
+    {
+      "path": "src/auth/api-key.ts",
+      "change": "modified",
+      "additions": 6,
+      "deletions": 4,
+      "binary": false,
+      "before": true,
+      "after": true
+    },
+    {
+      "path": "src/config.ts",
+      "change": "modified",
+      "additions": 22,
+      "deletions": 1,
+      "binary": false,
+      "before": true,
+      "after": true
+    },
+    {
+      "path": "src/rate-limit.ts",
+      "change": "added",
+      "additions": 43,
+      "deletions": 0,
+      "binary": false,
+      "before": false,
+      "after": true
+    },
+    {
+      "path": "src/router.ts",
+      "change": "modified",
+      "additions": 22,
+      "deletions": 3,
+      "binary": false,
+      "before": true,
+      "after": true
+    },
+    {
+      "path": "src/server.ts",
+      "change": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "binary": false,
+      "before": true,
+      "after": true
+    },
+    {
+      "path": "test/rate-limit.test.ts",
+      "change": "added",
+      "additions": 63,
+      "deletions": 0,
+      "binary": false,
+      "before": false,
+      "after": true
+    }
+  ],
+  "tool": {
+    "name": "changebook",
+    "version": "0.6.0"
+  },
+  "addresses": [
+    {
+      "comment": "walk:intro/2/hit",
+      "reply": "Now limited per API key: a request with a known key counts against that key wherever it comes from (clientOf, patch:src/router.ts#L31-L36); only a request with no key or an unknown one counts against its IP. An unknown key is treated like no key, so guessing keys cannot open a fresh budget per guess. Tests: one key limited across IPs, two keys behind one IP separate (patch:test/rate-limit.test.ts#L1-L63)."
+    },
+    {
+      "comment": "walk:intro/1",
+      "reply": "The intro now says the client is the API key the request carries, and the IP address only for requests without a known key; the diagram shows the branch."
+    },
+    {
+      "comment": "patch:src/rate-limit.ts#L2",
+      "reply": "Removed the constants. loadConfig reads RATE_LIMIT (default 100) and RATE_WINDOW_MS (default 60000) into config.rateLimit (patch:src/config.ts#L33-L36), and hit takes them as an argument. A malformed or non-positive value is refused at start, since NaN would silently switch the limit off (patch:src/config.ts#L14-L19). README documents both."
+    }
+  ],
+  "versionNote": "Per your review: the limit is per API key now, by IP only for requests without a known key (an unknown key counts as none, so key guessing stays limited).\nThe limit and the window come from RATE_LIMIT and RATE_WINDOW_MS (defaults 100 / 60000), validated at start; the module constants are gone.\nkeyOf split out of accountOf to read the key; tests reworked (10 pass); README and walkthrough updated."
+}

@@ -62,6 +62,7 @@ export default defineConfig(
     'plugin/bin/',
     'examples/',
     'packages/format/fixtures/',
+    'apps/site/screenshots/demo/',
   ]),
 
   {

@@ -1,0 +1,68 @@
+{
+  "format": 2,
+  "phase": "build",
+  "id": "rate-limit",
+  "version": 1,
+  "title": "Rate limit /v1 per client IP",
+  "summary": "Every request under /v1 now counts against a per-client budget of 100 requests per minute, keyed by the caller's IP address (req.socket.remoteAddress). Beyond that the API answers 429 with a Retry-After header saying how many seconds until the window resets, so a runaway script or a key-guessing loop can no longer hammer the API; /health stays open for the load balancer.",
+  "repo": {
+    "name": "timesheet-api",
+    "branch": "rate-limit"
+  },
+  "base": "3c8589668a90653fb17875c6f082a4004b9fcd0d",
+  "head": "c1d43d3557f4f2e7c0f8591579e39263ef5d66ef",
+  "author": "Claude Code",
+  "status": "in-review",
+  "createdAt": "2026-12-18T00:06:08Z",
+  "files": [
+    {
+      "path": "README.md",
+      "change": "modified",
+      "additions": 1,
+      "deletions": 0,
+      "binary": false,
+      "before": true,
+      "after": true
+    },
+    {
+      "path": "src/rate-limit.ts",
+      "change": "added",
+      "additions": 47,
+      "deletions": 0,
+      "binary": false,
+      "before": false,
+      "after": true
+    },
+    {
+      "path": "src/router.ts",
+      "change": "modified",
+      "additions": 14,
+      "deletions": 2,
+      "binary": false,
+      "before": true,
+      "after": true
+    },
+    {
+      "path": "src/server.ts",
+      "change": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "binary": false,
+      "before": true,
+      "after": true
+    },
+    {
+      "path": "test/rate-limit.test.ts",
+      "change": "added",
+      "additions": 43,
+      "deletions": 0,
+      "binary": false,
+      "before": false,
+      "after": true
+    }
+  ],
+  "tool": {
+    "name": "changebook",
+    "version": "0.6.0"
+  }
+}

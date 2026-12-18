@@ -57,7 +57,10 @@ const PATHS = [
   },
 ] as const;
 
-/** The screenshots: the current web, with this repository's own change "A lean version index". The film has the hero. */
+/**
+ * The screenshots: the current web with the demo change of the film (screenshots/make.mjs remakes them): an agent's
+ * rate limit for a small API, one review round and the version that answered it. A click opens them in the lightbox.
+ */
 const SHOTS = [
   {
     src: 'shots/walkthrough.webp',
@@ -66,13 +69,13 @@ const SHOTS = [
   },
   {
     src: 'shots/comment.webp',
-    alt: 'Comment mode: the sheet ruled as graph paper, a paragraph outlined and a comment being written on it',
-    caption: 'Comment mode: point at a paragraph, a box or a line and write what is off.',
+    alt: 'Comment mode: a box of the diagram picked and a comment being written on it',
+    caption: 'Comment mode: point at a box, a sentence or a line and write what is off.',
   },
   {
     src: 'shots/feedback.webp',
-    alt: 'The Feedback tab of version 2: the comment, resolved, with the agent’s answer and the review round it came from',
-    caption: 'Feedback: your comment, the agent’s answer, and the round it belongs to.',
+    alt: 'The Feedback tab of version 2: the comments, resolved, each with the agent’s answer and the version that answered it',
+    caption: 'Feedback: your comments, the agent’s answers, and the version that resolved them.',
   },
   {
     src: 'shots/changes-by-step.webp',
@@ -81,8 +84,8 @@ const SHOTS = [
   },
   {
     src: 'shots/compare.webp',
-    alt: 'Version 1 compared with version 2: the note, the answered thread and the paragraph that changed',
-    caption: 'Two versions compared: the answered thread and exactly what changed.',
+    alt: 'Version 1 compared with version 2: the agent’s note and the three threads it answered',
+    caption: 'Two versions compared: the answered threads and exactly what changed.',
   },
 ] as const;
 ---
@@ -240,15 +243,15 @@ const SHOTS = [
         <span class="eyebrow">Screenshots</span>
         <h2 id="shots-title">The web, as it is</h2>
         <p>
-          One of changebook's own changes, reviewed in changebook: a real change of this repository, one comment and the
-          agent's answer.
+          An agent's change to a small API, reviewed in changebook: three comments, and the next version that answered
+          them. Click a screenshot to see it large.
         </p>
       </div>
       <div class="shots">
         {
-          SHOTS.map((shot) => (
+          SHOTS.map((shot, index) => (
             <figure>
-              <a href={withBase(shot.src)}>
+              <a href={withBase(shot.src)} data-shot={index} aria-label={`${shot.caption} Opens large.`}>
                 <img src={withBase(shot.src)} alt={shot.alt} width="1920" height="1200" loading="lazy" />
               </a>
               <figcaption>{shot.caption}</figcaption>
@@ -256,6 +259,20 @@ const SHOTS = [
           ))
         }
       </div>
+      <dialog class="lightbox" aria-label="Screenshot">
+        <figure>
+          <figcaption></figcaption>
+        </figure>
+        <button class="lb-button lb-close" type="button" aria-label="Close">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"></path></svg>
+        </button>
+        <button class="lb-button lb-prev" type="button" aria-label="Previous screenshot">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"></path></svg>
+        </button>
+        <button class="lb-button lb-next" type="button" aria-label="Next screenshot">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"></path></svg>
+        </button>
+      </dialog>
     </div>
   </section>
 
@@ -392,6 +409,53 @@ const SHOTS = [
   }
 </script>
 
+
+<script>
+  /**
+   * The screenshots' lightbox: a click opens one fullscreen in a modal dialog (Escape or a click beside it closes it,
+   * the arrow keys and buttons go through them). Without JavaScript the links open the image itself.
+   */
+  const lightbox = document.querySelector<HTMLDialogElement>('dialog.lightbox');
+  const links = [...document.querySelectorAll<HTMLAnchorElement>('a[data-shot]')];
+  if (lightbox && links.length > 0) {
+    // The picture is made on first use, so the page carries no image without a source.
+    const image = document.createElement('img');
+    image.width = 1920;
+    image.height = 1200;
+    const caption = lightbox.querySelector('figcaption');
+    let current = 0;
+    const show = (index: number): void => {
+      current = (index + links.length) % links.length;
+      const link = links[current];
+      const thumb = link?.querySelector('img');
+      if (!link || !caption) return;
+      if (!image.isConnected) caption.before(image);
+      image.src = link.href;
+      image.alt = thumb?.alt ?? '';
+      caption.textContent = link.closest('figure')?.querySelector('figcaption')?.textContent ?? '';
+    };
+    links.forEach((link, index) =>
+      link.addEventListener('click', (event) => {
+        event.preventDefault();
+        show(index);
+        lightbox.showModal();
+      }),
+    );
+    lightbox.querySelector('.lb-close')?.addEventListener('click', () => lightbox.close());
+    lightbox.querySelector('.lb-prev')?.addEventListener('click', () => show(current - 1));
+    lightbox.querySelector('.lb-next')?.addEventListener('click', () => show(current + 1));
+    lightbox.addEventListener('keydown', (event) => {
+      if (event.key === 'ArrowLeft') show(current - 1);
+      else if (event.key === 'ArrowRight') show(current + 1);
+    });
+    // A click on the dark ground beside the picture closes it.
+    lightbox.addEventListener('click', (event) => {
+      if (event.target === lightbox || event.target === lightbox.querySelector('figure')) lightbox.close();
+    });
+    lightbox.addEventListener('close', () => links[current]?.focus());
+  }
+</script>
+
 <style>
   /* Full-width bands instead of a sheet per section: paper, the one grey ground and ink take turns. */
   .band {
@@ -477,6 +541,93 @@ const SHOTS = [
   .shots img {
     border-radius: var(--radius-card);
     box-shadow: 0 0 0 1px rgb(255 255 255 / 0.08);
+  }
+
+  /* The lightbox: one screenshot as large as the screen allows, on ink, its caption below. */
+  .shots a {
+    display: block;
+    cursor: zoom-in;
+  }
+  .lightbox {
+    width: 100vw;
+    height: 100dvh;
+    max-width: none;
+    max-height: none;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: rgb(22 22 22 / 0.97);
+    color: var(--color-bar-text);
+  }
+  .lightbox::backdrop {
+    background: transparent;
+  }
+  :global(html:has(dialog.lightbox[open])) {
+    overflow: hidden;
+  }
+  .lightbox figure {
+    margin: 0;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    padding: 56px 72px 32px;
+    box-sizing: border-box;
+  }
+  .lightbox img {
+    display: block;
+    max-width: 100%;
+    max-height: calc(100% - 40px);
+    width: auto;
+    height: auto;
+    border-radius: var(--radius-card);
+    box-shadow: 0 0 0 1px rgb(255 255 255 / 0.08);
+  }
+  .lightbox figcaption {
+    font-size: 14px;
+    color: var(--color-bar-muted);
+    text-align: center;
+  }
+  .lb-button {
+    position: absolute;
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    border: 0;
+    border-radius: var(--radius-pill);
+    background: rgb(255 255 255 / 0.08);
+    color: #fff;
+    cursor: pointer;
+  }
+  .lb-button:hover {
+    background: rgb(255 255 255 / 0.16);
+  }
+  .lb-button svg {
+    width: 22px;
+    height: 22px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.75;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .lb-close {
+    top: 12px;
+    right: 12px;
+  }
+  .lb-prev,
+  .lb-next {
+    top: 50%;
+    margin-top: -22px;
+  }
+  .lb-prev {
+    left: 14px;
+  }
+  .lb-next {
+    right: 14px;
   }
 
   .split {
@@ -758,6 +909,15 @@ const SHOTS = [
     }
     .shots {
       grid-template-columns: 1fr;
+    }
+    .lightbox figure {
+      padding: 56px 8px 72px;
+    }
+    .lb-prev,
+    .lb-next {
+      top: auto;
+      bottom: 14px;
+      margin-top: 0;
     }
   }
 </style>

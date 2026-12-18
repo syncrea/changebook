@@ -1,0 +1,259 @@
+diff --git a/README.md b/README.md
+index 9fdf119ea729de260bf220c8e592f50999750dcb..6542a2655ad7d6f6911f3a995de5d215e9a1abd4 100644
+--- a/README.md
++++ b/README.md
+@@ -4,8 +4,10 @@ A small HTTP API to track hours on projects. Sample project, invented for a demo
+ 
+ - `GET /health` is open.
+ - Everything under `/v1` needs an API key in `Authorization: Bearer <key>`.
++- Everything under `/v1` allows 100 requests per minute per API key (per IP address for requests without a known key);
++  beyond that it answers `429` with `Retry-After`. Set `RATE_LIMIT` and `RATE_WINDOW_MS` to change it.
+ 
+ ```bash
+-npm start      # PORT=8080
++npm start      # PORT=8080, RATE_LIMIT=100, RATE_WINDOW_MS=60000
+ npm test
+ ```
+diff --git a/src/auth/api-key.ts b/src/auth/api-key.ts
+index f144a0a71118190cd827bcb03cd0840c68b61fef..4bc4dc223926f1a649436fa6eef4f093df8ea452 100644
+--- a/src/auth/api-key.ts
++++ b/src/auth/api-key.ts
+@@ -2,9 +2,11 @@ import type { IncomingMessage } from 'node:http';
+ 
+ import type { Config } from '../config.ts';
+ 
+-/** The account an API key belongs to, or `undefined` when the request has none or an unknown one. */
+-export const accountOf = (req: IncomingMessage, config: Config): string | undefined => {
++/** The API key in `Authorization: Bearer <key>`, or `''` when there is none. */
++export const keyOf = (req: IncomingMessage): string => {
+   const header = req.headers.authorization ?? '';
+-  const key = header.startsWith('Bearer ') ? header.slice(7) : '';
+-  return config.apiKeys.get(key);
++  return header.startsWith('Bearer ') ? header.slice(7) : '';
+ };
++
++/** The account an API key belongs to, or `undefined` when the request has none or an unknown one. */
++export const accountOf = (req: IncomingMessage, config: Config): string | undefined => config.apiKeys.get(keyOf(req));
+diff --git a/src/config.ts b/src/config.ts
+index b095cf9d21a74c2bf6fc0714303830f124a32569..c315d1157bce469110c8f07cbe71bbf644400941 100644
+--- a/src/config.ts
++++ b/src/config.ts
+@@ -2,9 +2,26 @@
+ export interface Config {
+   readonly port: number;
+   readonly apiKeys: ReadonlyMap<string, string>;
++  readonly rateLimit: RateLimit;
+ }
+ 
+-/** Reads `PORT` and `API_KEYS` (`key:account,key:account`). */
++/** How many requests one client may make under `/v1` per window. */
++export interface RateLimit {
++  readonly limit: number;
++  readonly windowMs: number;
++}
++
++/** A positive whole number from the environment, or `fallback` when unset; refuses anything else at start. */
++const positiveInt = (env: NodeJS.ProcessEnv, name: string, fallback: number): number => {
++  const value = Number(env[name] ?? fallback);
++  if (!Number.isInteger(value) || value <= 0) throw new Error(`${name} must be a positive whole number, got ${env[name]}`);
++  return value;
++};
++
++/**
++ * Reads `PORT`, `API_KEYS` (`key:account,key:account`), `RATE_LIMIT` (requests per window, default 100)
++ * and `RATE_WINDOW_MS` (default 60000, one minute).
++ */
+ export const loadConfig = (env: NodeJS.ProcessEnv = process.env): Config => ({
+   port: Number(env.PORT ?? 8080),
+   apiKeys: new Map(
+@@ -13,4 +30,8 @@ export const loadConfig = (env: NodeJS.ProcessEnv = process.env): Config => ({
+       .filter(Boolean)
+       .map((pair) => pair.split(':') as [string, string]),
+   ),
++  rateLimit: {
++    limit: positiveInt(env, 'RATE_LIMIT', 100),
++    windowMs: positiveInt(env, 'RATE_WINDOW_MS', 60_000),
++  },
+ });
+diff --git a/src/rate-limit.ts b/src/rate-limit.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..8ed2011ff37172bc02bfcbe5be037df2e7b60129
+--- /dev/null
++++ b/src/rate-limit.ts
+@@ -0,0 +1,43 @@
++import type { RateLimit } from './config.ts';
++
++/** The verdict for one request: allowed, or refused with the seconds until the window resets. */
++export type Verdict = { readonly allowed: true } | { readonly allowed: false; readonly retryAfter: number };
++
++interface Window {
++  start: number;
++  count: number;
++}
++
++const windows = new Map<string, Window>();
++let lastSweep = 0;
++
++/** Drops the windows that have ended, at most once per window, so the map does not grow with every client ever seen. */
++const sweep = (now: number, windowMs: number): void => {
++  if (now - lastSweep < windowMs) return;
++  lastSweep = now;
++  for (const [client, window] of windows) if (now - window.start >= windowMs) windows.delete(client);
++};
++
++/**
++ * Counts one request for `client` in a fixed window of `windowMs` that starts with its first request,
++ * and refuses it once the client has made `limit` requests in that window.
++ */
++export const hit = (client: string, { limit, windowMs }: RateLimit, now: number = Date.now()): Verdict => {
++  sweep(now, windowMs);
++  let window = windows.get(client);
++  if (!window || now - window.start >= windowMs) {
++    window = { start: now, count: 0 };
++    windows.set(client, window);
++  }
++  if (window.count >= limit) {
++    return { allowed: false, retryAfter: Math.ceil((window.start + windowMs - now) / 1000) };
++  }
++  window.count++;
++  return { allowed: true };
++};
++
++/** Forgets every client; for tests. */
++export const reset = (): void => {
++  windows.clear();
++  lastSweep = 0;
++};
+diff --git a/src/router.ts b/src/router.ts
+index 9cc1b53ece4e38db8dcda088d43c0144f272189c..2b5dbd25e9e2ae205021b7b8f48abb290593c09c 100644
+--- a/src/router.ts
++++ b/src/router.ts
+@@ -1,7 +1,8 @@
+ import type { IncomingMessage } from 'node:http';
+ 
+-import { accountOf } from './auth/api-key.ts';
++import { accountOf, keyOf } from './auth/api-key.ts';
+ import type { Config } from './config.ts';
++import { hit } from './rate-limit.ts';
+ import { createEntry, listEntries } from './routes/entries.ts';
+ import { health } from './routes/health.ts';
+ 
+@@ -16,6 +17,7 @@ export interface Context {
+ export interface Reply {
+   readonly status: number;
+   readonly body: unknown;
++  readonly headers?: Readonly<Record<string, string>>;
+ }
+ 
+ export type Handler = (ctx: Context) => Reply;
+@@ -26,9 +28,26 @@ const routes: Record<string, Handler> = {
+   'POST /v1/entries': createEntry,
+ };
+ 
+-/** Finds the route, checks the API key under `/v1` and runs the handler. */
+-export const route = (req: IncomingMessage, body: unknown, config: Config): Reply => {
++/**
++ * The client a request counts against: its API key when the key is known, otherwise its IP address.
++ * An unknown key counts against the IP, so guessing keys does not open a fresh budget per guess.
++ */
++const clientOf = (req: IncomingMessage, config: Config): string =>
++  config.apiKeys.has(keyOf(req)) ? `key:${keyOf(req)}` : `ip:${req.socket.remoteAddress ?? 'unknown'}`;
++
++/** Under `/v1`: limits the rate per client and checks the API key. Then finds the route and runs the handler. */
++export const route = (req: IncomingMessage, body: unknown, config: Config, now: number = Date.now()): Reply => {
+   const path = new URL(req.url ?? '/', 'http://local').pathname;
++  if (path.startsWith('/v1/')) {
++    const verdict = hit(clientOf(req, config), config.rateLimit, now);
++    if (!verdict.allowed) {
++      return {
++        status: 429,
++        body: { error: 'too many requests' },
++        headers: { 'retry-after': String(verdict.retryAfter) },
++      };
++    }
++  }
+   const handler = routes[`${req.method} ${path}`];
+   if (!handler) return { status: 404, body: { error: 'not found' } };
+   if (!path.startsWith('/v1/')) return handler({ req, body });
+diff --git a/src/server.ts b/src/server.ts
+index 3f3b4d5dae7c187d89ab83eea348c334cb7bcb9f..f5a7df16d2cd75870699fe544319215d7e6e16b2 100644
+--- a/src/server.ts
++++ b/src/server.ts
+@@ -10,7 +10,7 @@ export const server = createServer(async (req, res) => {
+   let raw = '';
+   for await (const chunk of req) raw += chunk;
+   const reply = route(req, raw ? JSON.parse(raw) : undefined, config);
+-  res.writeHead(reply.status, { 'content-type': 'application/json' }).end(JSON.stringify(reply.body));
++  res.writeHead(reply.status, { ...reply.headers, 'content-type': 'application/json' }).end(JSON.stringify(reply.body));
+ });
+ 
+ if (import.meta.main) server.listen(config.port);
+diff --git a/test/rate-limit.test.ts b/test/rate-limit.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..797a1b145a58a9c6d6222c9f860df9471a99b29e
+--- /dev/null
++++ b/test/rate-limit.test.ts
+@@ -0,0 +1,63 @@
++import assert from 'node:assert/strict';
++import type { IncomingMessage } from 'node:http';
++import { beforeEach, test } from 'node:test';
++
++import { loadConfig } from '../src/config.ts';
++import { reset } from '../src/rate-limit.ts';
++import { route } from '../src/router.ts';
++
++const config = loadConfig({ API_KEYS: 'k1:team-blue,k2:team-blue', RATE_LIMIT: '3', RATE_WINDOW_MS: '60000' });
++const req = (url: string, ip: string, key?: string) =>
++  ({
++    method: 'GET',
++    url,
++    headers: key ? { authorization: `Bearer ${key}` } : {},
++    socket: { remoteAddress: ip },
++  }) as unknown as IncomingMessage;
++const status = (url: string, ip: string, key?: string, now = t0) => route(req(url, ip, key), undefined, config, now).status;
++
++const t0 = 1_000_000;
++
++beforeEach(reset);
++
++test('the limit and the window come from the environment, 100 per minute by default', () => {
++  assert.deepEqual(loadConfig({}).rateLimit, { limit: 100, windowMs: 60_000 });
++  assert.deepEqual(config.rateLimit, { limit: 3, windowMs: 60_000 });
++  assert.throws(() => loadConfig({ RATE_LIMIT: 'lots' }), /RATE_LIMIT/);
++  assert.throws(() => loadConfig({ RATE_WINDOW_MS: '0' }), /RATE_WINDOW_MS/);
++});
++
++test('a key gets the limit per window, then 429 with Retry-After', () => {
++  for (let i = 0; i < 3; i++) assert.equal(status('/v1/entries', '10.0.0.1', 'k1'), 200);
++  const refused = route(req('/v1/entries', '10.0.0.1', 'k1'), undefined, config, t0 + 15_000);
++  assert.equal(refused.status, 429);
++  assert.deepEqual(refused.headers, { 'retry-after': '45' });
++});
++
++test('the limit is per API key, wherever the requests come from', () => {
++  for (let i = 0; i < 3; i++) status('/v1/entries', `10.0.0.${i}`, 'k1');
++  assert.equal(status('/v1/entries', '10.0.0.9', 'k1'), 429);
++  assert.equal(status('/v1/entries', '10.0.0.9', 'k2'), 200);
++});
++
++test('keys behind one address do not share a limit', () => {
++  for (let i = 0; i < 3; i++) status('/v1/entries', '10.0.0.1', 'k1');
++  assert.equal(status('/v1/entries', '10.0.0.1', 'k1'), 429);
++  assert.equal(status('/v1/entries', '10.0.0.1', 'k2'), 200);
++});
++
++test('without a known key the limit is per IP address, whatever key is guessed', () => {
++  for (let i = 0; i < 3; i++) assert.equal(status('/v1/entries', '10.0.0.1', `guess-${i}`), 401);
++  assert.equal(status('/v1/entries', '10.0.0.1'), 429);
++  assert.equal(status('/v1/entries', '10.0.0.2'), 401);
++});
++
++test('a new window starts after the configured window', () => {
++  for (let i = 0; i < 3; i++) status('/v1/entries', '10.0.0.1', 'k1');
++  assert.equal(status('/v1/entries', '10.0.0.1', 'k1', t0 + 59_999), 429);
++  assert.equal(status('/v1/entries', '10.0.0.1', 'k1', t0 + 60_000), 200);
++});
++
++test('/health is not limited', () => {
++  for (let i = 0; i <= 3; i++) assert.equal(status('/health', '10.0.0.1'), 200);
++});
