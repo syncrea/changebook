@@ -82,7 +82,7 @@ test('the home page carries its sections and screenshots', async ({ page }) => {
     'Try it on your machine',
   ])
     await expect(page.getByRole('heading', { level: 2, name })).toBeVisible();
-  await expect(page.locator('#screenshots img')).toHaveCount(4);
+  await expect(page.locator('#screenshots img')).toHaveCount(5);
   // The hook opens the problem band, before the argument about verifying.
   const problem = page.locator('#problem h2');
   await expect(problem.first()).toHaveText(
@@ -301,4 +301,67 @@ test('every internal link, asset and anchor in the build resolves under the base
     }
   }
   expect(broken).toEqual([]);
+});
+
+test('the hero shows the film, muted and playing by itself, with captions', async ({
+  page,
+}) => {
+  await page.goto(BASE);
+  const film = page.locator('.hero video');
+  await expect(film).toBeVisible();
+  await expect(page.locator('.hero img')).toHaveCount(0);
+  await expect(film.locator('track[kind="captions"]')).toHaveAttribute(
+    'src',
+    `${BASE}video/changebook.en.vtt`,
+  );
+  // Browsers start a film by itself only muted: it plays, and a button offers the sound.
+  await expect
+    .poll(() => film.evaluate((video: HTMLVideoElement) => video.currentTime))
+    .toBeGreaterThan(0.5);
+  expect(await film.evaluate((video: HTMLVideoElement) => video.muted)).toBe(
+    true,
+  );
+  const soundOn = page.getByRole('button', { name: 'Watch with sound' });
+  await soundOn.click();
+  await expect(soundOn).toBeHidden();
+  expect(await film.evaluate((video: HTMLVideoElement) => video.muted)).toBe(
+    false,
+  );
+});
+
+test('the first click on the page turns the film’s sound on, where it is', async ({
+  page,
+}) => {
+  await page.goto(BASE);
+  const film = page.locator('.hero video');
+  await expect
+    .poll(() => film.evaluate((video: HTMLVideoElement) => video.currentTime))
+    .toBeGreaterThan(0.5);
+  await page.locator('.lede').click();
+  await expect
+    .poll(() => film.evaluate((video: HTMLVideoElement) => video.muted))
+    .toBe(false);
+  const at = await film.evaluate(
+    (video: HTMLVideoElement) => video.currentTime,
+  );
+  expect(at).toBeGreaterThan(0.5);
+  await expect(
+    page.getByRole('button', { name: 'Watch with sound' }),
+  ).toBeHidden();
+  expect(await film.evaluate((video: HTMLVideoElement) => video.paused)).toBe(
+    false,
+  );
+});
+
+test('the film stays still for visitors who asked for less motion', async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto(BASE);
+  const film = page.locator('.hero video');
+  await expect(film).toBeVisible();
+  await page.waitForTimeout(1500);
+  expect(await film.evaluate((video: HTMLVideoElement) => video.paused)).toBe(
+    true,
+  );
 });

@@ -57,7 +57,7 @@ const PATHS = [
   },
 ] as const;
 
-/** The screenshots: the current web, with this repository's own change "A lean version index". */
+/** The screenshots: the current web, with this repository's own change "A lean version index". The film has the hero. */
 const SHOTS = [
   {
     src: 'shots/walkthrough.webp',
@@ -104,14 +104,26 @@ const SHOTS = [
           GitHub
         </a>
       </div>
-      <figure class="hero-shot">
-        <img
-          src={withBase(SHOTS[0].src)}
-          alt={SHOTS[0].alt}
+      <figure class="hero-film">
+        <video
+          id="hero-film"
+          controls
+          muted
+          playsinline
+          preload="metadata"
+          poster={withBase('video/poster.webp')}
           width="1920"
-          height="1200"
-          fetchpriority="high"
-        />
+          height="1080"
+          aria-label="changebook in 109 seconds: the problem, then one review round from the agent's changebook to the approved next version"
+        >
+          <source src={withBase('video/changebook.webm')} type="video/webm" />
+          <source src={withBase('video/changebook.mp4')} type="video/mp4" />
+          <track kind="captions" src={withBase('video/changebook.en.vtt')} srclang="en" label="English" />
+        </video>
+        <button class="btn sound-on" type="button" hidden>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z"></path><path d="M15.5 8.5a5 5 0 0 1 0 7"></path><path d="M19 5a10 10 0 0 1 0 14"></path></svg>
+          Watch with sound
+        </button>
       </figure>
     </div>
   </section>
@@ -234,7 +246,7 @@ const SHOTS = [
       </div>
       <div class="shots">
         {
-          SHOTS.slice(1).map((shot) => (
+          SHOTS.map((shot) => (
             <figure>
               <a href={withBase(shot.src)}>
                 <img src={withBase(shot.src)} alt={shot.alt} width="1920" height="1200" loading="lazy" />
@@ -290,6 +302,96 @@ const SHOTS = [
   </section>
 </BaseLayout>
 
+<script>
+  /**
+   * The hero's film: plays muted by itself (browsers allow nothing else) unless the visitor asked for less motion, and
+   * only while it is on screen. The first click, tap or key press on the page turns its sound on; "Watch with sound"
+   * starts it over with sound. In fullscreen a phone turns to landscape
+   * where the browser lets a page lock the orientation (Android); iOS plays fullscreen in its own player, which turns
+   * with the phone.
+   */
+  const film = document.querySelector<HTMLVideoElement>('#hero-film');
+  const soundOn = document.querySelector<HTMLButtonElement>('.sound-on');
+  if (film && soundOn) {
+    const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    /** True while the film plays muted by itself; false once the visitor took it over. */
+    let auto = !calm;
+    let pausedByScroll = false;
+    soundOn.hidden = false;
+    const play = (): void => {
+      film.play().catch(() => {
+        // Autoplay refused (power saving, a browser setting): the poster and the controls stay.
+      });
+    };
+    if (auto) {
+      film.preload = 'auto';
+      new IntersectionObserver(([entry]) => {
+        if (!auto) return;
+        if (entry?.isIntersecting) play();
+        else if (!film.paused) {
+          pausedByScroll = true;
+          film.pause();
+        }
+      }, { threshold: 0.25 }).observe(film);
+    }
+    soundOn.addEventListener('click', () => {
+      auto = false;
+      film.currentTime = 0;
+      film.muted = false;
+      play();
+    });
+    film.addEventListener('volumechange', () => {
+      if (!film.muted) {
+        auto = false;
+        soundOn.hidden = true;
+      }
+    });
+    film.addEventListener('pause', () => {
+      // A pause by the visitor, not by scrolling away, keeps it paused.
+      if (!pausedByScroll) auto = false;
+      pausedByScroll = false;
+    });
+    /**
+     * The first click, tap or key press anywhere turns the sound on while the film plays on screen: browsers allow
+     * sound only after such a gesture (scrolling is none), and the film keeps its place.
+     */
+    const gestures = ['pointerup', 'keydown'] as const;
+    const soundOnGesture = (): void => {
+      if (!auto || film.paused || !film.muted) return;
+      // Browsers that tell: wait for a gesture that really counts (a touch that scrolled does not).
+      const activation = (navigator as Navigator & { userActivation?: { isActive: boolean } }).userActivation;
+      if (activation && !activation.isActive) return;
+      gestures.forEach((type) => document.removeEventListener(type, soundOnGesture, true));
+      film.muted = false;
+      // Had the browser refused it anyway, the film would pause: back to muted, and play on.
+      window.setTimeout(() => {
+        if (film.paused && !film.ended) {
+          film.muted = true;
+          play();
+        }
+      }, 300);
+    };
+    gestures.forEach((type) => document.addEventListener(type, soundOnGesture, true));
+    film.addEventListener('ended', () => {
+      auto = false;
+    });
+
+    /** Landscape in fullscreen, where the browser allows it; back to free turning after. */
+    type Lockable = ScreenOrientation & { lock?: (orientation: string) => Promise<void> };
+    document.addEventListener('fullscreenchange', () => {
+      const orientation = screen.orientation as Lockable | undefined;
+      if (document.fullscreenElement === film) {
+        auto = false;
+        orientation?.lock?.('landscape').catch(() => {
+          // Desktops and iOS do not lock; the film fits either way.
+        });
+      } else {
+        orientation?.unlock?.();
+      }
+    });
+  }
+</script>
+
 <style>
   /* Full-width bands instead of a sheet per section: paper, the one grey ground and ink take turns. */
   .band {
@@ -342,18 +444,32 @@ const SHOTS = [
   .lede strong {
     color: var(--color-ink);
   }
-  .hero-shot {
+  .hero-film {
+    position: relative;
     margin: 56px 0 0;
-    /* The picture stands on the band's lower edge, so the next band seems to continue it. */
-    margin-bottom: 0;
   }
-  .hero-shot img {
+  /* The film stands on the band's lower edge, so the next band seems to continue it. */
+  .hero-film video {
+    display: block;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 16 / 9;
+    background: var(--color-ink);
     border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
     box-shadow:
       0 0 0 1px var(--color-crease),
       0 -4px 24px rgb(22 22 22 / 0.06);
   }
-  .hero-shot img,
+  /* Browsers start a film only muted; this asks once for the sound, and leaves when it is on. */
+  .sound-on {
+    position: absolute;
+    top: 16px;
+    left: 16px;
+    box-shadow: 0 2px 12px rgb(22 22 22 / 0.18);
+  }
+  .sound-on[hidden] {
+    display: none;
+  }
   .shots img {
     display: block;
     background: var(--color-paper);
@@ -582,11 +698,18 @@ const SHOTS = [
     .lede {
       font-size: 16.5px;
     }
-    .hero-shot {
+    .hero-film {
       margin-top: 36px;
     }
-    .hero-shot img {
+    .hero-film video {
       border-radius: var(--radius-card) var(--radius-card) 0 0;
+    }
+    .sound-on {
+      top: 10px;
+      left: 10px;
+      height: 34px;
+      padding: 0 12px;
+      font-size: 13px;
     }
     .split-head h2,
     .section-head h2 {

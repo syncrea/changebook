@@ -1,0 +1,58 @@
+WEBVTT
+
+00:00:00.500 --> 00:00:05.540
+Your agent just changed forty-three files. In eleven minutes.
+
+00:00:06.300 --> 00:00:07.840
+Now it's yours.
+
+00:00:09.060 --> 00:00:12.680
+The diff gives you files, not the story behind them.
+
+00:00:12.760 --> 00:00:17.880
+So the one decision you'd never have made sits in file twenty-three. Unnoticed.
+
+00:00:18.900 --> 00:00:25.960
+When you do find something, you describe where. This file, that line, the other function. All in a chat box.
+
+00:00:27.060 --> 00:00:31.140
+An agent review catches bugs. It doesn't make the change yours.
+
+00:00:31.280 --> 00:00:34.160
+And you push it, just to see your diff.
+
+00:00:35.780 --> 00:00:42.380
+With coding agents, most of the effort is now verifying what they built. That's how you come to own it.
+
+00:00:42.880 --> 00:00:44.920
+changebook is made for this review.
+
+00:00:46.080 --> 00:00:49.500
+Your agent tells its change as a story, and publishes it.
+
+00:00:49.580 --> 00:00:54.640
+Step by step. Click a box of the diagram, and you're on the code that does it.
+
+00:00:57.230 --> 00:01:04.210
+Something's off? Don't describe where. Point at it. A box, a sentence, a line. And say what you want.
+
+00:01:09.030 --> 00:01:11.170
+Then send them as one review.
+
+00:01:12.230 --> 00:01:16.210
+Your agent was waiting. It has your review the moment you send it.
+
+00:01:20.830 --> 00:01:23.390
+It answers every thread, does the work,
+
+00:01:23.370 --> 00:01:25.250
+and publishes the next version.
+
+00:01:28.230 --> 00:01:31.870
+You see exactly what changed, and what it did with each comment.
+
+00:01:34.930 --> 00:01:38.070
+When it's right, you approve. Now it's yours.
+
+00:01:41.230 --> 00:01:46.090
+changebook. Own what your agents build. Open source, on your own machine.

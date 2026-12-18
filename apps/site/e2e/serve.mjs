@@ -21,6 +21,9 @@ const TYPES = {
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
   '.webp': 'image/webp',
+  '.mp4': 'video/mp4',
+  '.webm': 'video/webm',
+  '.vtt': 'text/vtt; charset=utf-8',
   '.woff2': 'font/woff2',
   '.txt': 'text/plain; charset=utf-8',
 };
@@ -48,8 +51,26 @@ createServer(async (request, response) => {
   const { pathname } = new URL(request.url ?? '/', 'http://localhost');
   const file = await resolveFile(pathname);
   const target = file ?? join(root, '404.html');
+  const type = TYPES[extname(target)] ?? 'application/octet-stream';
+  // Byte ranges, as GitHub Pages answers them: the film is fetched in parts.
+  const range = file && /^bytes=(\d*)-(\d*)$/.exec(request.headers.range ?? '');
+  if (range) {
+    const { size } = await stat(file);
+    const start = range[1] ? Number(range[1]) : size - Number(range[2]);
+    const end =
+      range[1] && range[2] ? Math.min(Number(range[2]), size - 1) : size - 1;
+    response.writeHead(206, {
+      'content-type': type,
+      'accept-ranges': 'bytes',
+      'content-range': `bytes ${start}-${end}/${size}`,
+      'content-length': end - start + 1,
+    });
+    createReadStream(file, { start, end }).pipe(response);
+    return;
+  }
   response.writeHead(file ? 200 : 404, {
-    'content-type': TYPES[extname(target)] ?? 'application/octet-stream',
+    'content-type': type,
+    'accept-ranges': 'bytes',
   });
   createReadStream(target).pipe(response);
 }).listen(port, '127.0.0.1', () => {
