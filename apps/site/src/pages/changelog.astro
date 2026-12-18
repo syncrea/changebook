@@ -1,0 +1,47 @@
+---
+import GuideLayout from '../layouts/GuideLayout.astro';
+import { repoFile } from '../lib/site';
+// The repository's CHANGELOG.md, written by nx release (scripts/release.mjs): the site is built again on every push
+// to main, so a release reaches this page with its own commit.
+import { Content } from '../../../../CHANGELOG.md';
+
+const frontmatter = {
+  title: 'Changelog',
+  description: 'What changed in each release of changebook: new features, improvements and fixes, newest first.',
+};
+---
+
+<GuideLayout frontmatter={frontmatter}>
+  <p class="lede">
+    Every release of changebook, newest first. The app shows the same notes when you click its version in the app bar;
+    the full history is in <a href={repoFile('CHANGELOG.md')}>CHANGELOG.md</a>.
+  </p>
+  <div class="changelog">
+    <Content />
+  </div>
+</GuideLayout>
+
+<style>
+  .lede {
+    color: var(--color-story);
+  }
+  /* A release: its version and date as the heading, a rule above every one but the first. */
+  .changelog :global(h2) {
+    margin: 48px 0 8px;
+    padding-top: 32px;
+    border-top: 1px solid var(--color-crease);
+    font-family: var(--font-mono);
+    font-size: 18px;
+    font-weight: 600;
+    letter-spacing: 0;
+  }
+  .changelog :global(h2:first-child) {
+    margin-top: 24px;
+  }
+  .changelog :global(h3) {
+    margin: 20px 0 6px;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--color-graphite);
+  }
+</style>

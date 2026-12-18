@@ -10,6 +10,7 @@ const BASE = '/';
 const ROUTES = [
   { path: BASE, heading: 'Own what your agents build.' },
   { path: `${BASE}get-started/`, heading: 'Get started' },
+  { path: `${BASE}changelog/`, heading: 'Changelog' },
 ] as const;
 
 /** Errors the page logs, and requests that fail or leave the site's origin. */
@@ -160,7 +161,11 @@ test('the bands use paper, one grey and ink, the hero on paper', async ({
     expect(grounds[i]).not.toBe(grounds[i - 1]);
 });
 
-for (const path of [`${BASE}get-started/`, `${BASE}does-not-exist/`])
+for (const path of [
+  `${BASE}get-started/`,
+  `${BASE}changelog/`,
+  `${BASE}does-not-exist/`,
+])
   test(`${path} reads on one plain ground, no sheet`, async ({ page }) => {
     await page.goto(path);
     const heading = page.getByRole('heading', { level: 1 });
@@ -364,4 +369,20 @@ test('the film stays still for visitors who asked for less motion', async ({
   expect(await film.evaluate((video: HTMLVideoElement) => video.paused)).toBe(
     true,
   );
+});
+
+test('the changelog shows every release of CHANGELOG.md, newest first', async ({
+  page,
+}) => {
+  await page.goto(`${BASE}changelog/`);
+  const releases = page.locator('.changelog h2');
+  await expect(releases.first()).toHaveText(
+    /^v\d+\.\d+\.\d+ — \d{4}-\d{2}-\d{2}$/,
+  );
+  expect(await releases.count()).toBeGreaterThan(1);
+  await expect(
+    page.getByRole('navigation', { name: 'Site' }).getByRole('link', {
+      name: 'Changelog',
+    }),
+  ).toHaveAttribute('aria-current', 'page');
 });

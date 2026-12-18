@@ -16,7 +16,8 @@
         },
         "cache": true,
         "inputs": [
-          "production"
+          "production",
+          "{workspaceRoot}/CHANGELOG.md"
         ],
         "outputs": [
           "{projectRoot}/dist"

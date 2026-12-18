@@ -31,5 +31,6 @@ export const withBase = (path: string): string =>
 export const NAV: readonly { readonly href: string; readonly label: string }[] =
   [
     { href: 'get-started/', label: 'Get started' },
+    { href: 'changelog/', label: 'Changelog' },
     { href: SITE.repositoryUrl, label: 'GitHub' },
   ];
