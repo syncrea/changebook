@@ -42,6 +42,6 @@ sees a change with two versions right away.
 #### Scenario: Previewing a branch
 
 - **WHEN** the image of a branch is pushed as `changebook:preview-comments` and
-  `preview up comments --project changebook` runs
+  `previews up comments --template changebook` runs
 - **THEN** `https://preview-comments.${DOMAIN}` shows the login and, after it, the example change with versions
   1 and 2

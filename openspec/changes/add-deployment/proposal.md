@@ -16,8 +16,9 @@ nightly backup takes. Branches of changebook itself should be tried as previews,
   its own Watchtower (scope `changebook`, every 300 s, like `stacks/math`).
 - **The stack** in the owner's server repository: `stacks/changebook/compose.yaml` with the proxy labels, the data
   folder, the passphrase from the server's SOPS secrets, a memory limit.
-- **A preview template** `previews/changebook/` in the same repository, with its own passphrase secret and a seed that
-  publishes the example bundle, so a preview has something to look at.
+- **A preview template** `changebook` (first `previews/changebook/` in the same repository, now kept by the previews
+  service), with its own passphrase secret and a seed that publishes the example bundle, so a preview has something to
+  look at; a branch is previewed with `previews up <name> --template changebook`.
 
 ## Capabilities
 

@@ -7,9 +7,9 @@ The owner's LAN server runs every service as a Compose stack from the owner's se
 for the owner's LAN domain; no ports are published. Settings come from `config.env` (`DOMAIN`, `TZ`), secrets from
 `secrets.sops.env` rendered into each stack's `.env`. Images live in the owner's registry (`registry.${DOMAIN}`).
 Watchtower updates labelled services; a stack that needs fast updates brings its own scoped Watchtower
-(`stacks/origami`). Previews are made by `scripts/preview` from
-`previews/<project>/` templates (`image: ${PREVIEW_IMAGE}`, label `caddy: preview-${PREVIEW_NAME}.${DOMAIN}`, optional
-`seed.sh` run once after the first healthy start). The nightly backup (restic to the NAS) takes the stacks' `data/`.
+(`stacks/origami`). Previews are made by the previews service (`stacks/previews`, `https://previews.${DOMAIN}`) from
+the templates it keeps (`image: ${PREVIEW_IMAGE}`, label `caddy: ${PREVIEW_HOST}`, an optional seed run once after
+the first healthy start); agents drive it with the `previews` CLI of the previews plugin. The nightly backup (restic to the NAS) takes the stacks' `data/`.
 
 ## Goals / Non-Goals
 
@@ -92,13 +92,14 @@ it). The server and the plugin's CLI then speak the same API version.
 
 ### D4 The preview template
 
-`previews/changebook/compose.yaml` (`image: ${PREVIEW_IMAGE}`, label `caddy: preview-${PREVIEW_NAME}.${DOMAIN}`, network
-`proxy`, `mem_limit: 512m`, `restart: unless-stopped`, `CHANGEBOOK_PASSPHRASE: ${PREVIEW_CHANGEBOOK_PASSPHRASE}`, data
-in the instance's `data/`) and `seed.sh`, which after the first healthy start logs in through the API with the preview
-passphrase and publishes the example bundles (`hello-bundle` version 1 and 2, copied into the image under
+The previews service's template `changebook` (first `previews/changebook/` in the server repository, since imported
+into the service): `compose.yaml` (`image: ${PREVIEW_IMAGE}`, label `caddy: ${PREVIEW_HOST}`, network `proxy`,
+`mem_limit: 512m`, `restart: unless-stopped`, `CHANGEBOOK_PASSPHRASE: ${PREVIEW_CHANGEBOOK_PASSPHRASE}` from the
+service's secret store, data in the preview's own folder) and a seed, which after the first healthy start logs in
+through the API with the preview passphrase and publishes the example bundles (`hello-bundle` version 1 and 2, copied into the image under
 `/app/examples` for this purpose) so the preview shows a change with versions. A branch is previewed with
-`docker tag changebook:dev registry.${DOMAIN}/changebook:preview-<name>`, a push, and
-`preview up <name> --project changebook`.
+`docker tag changebook:dev "$(previews image <name> --template changebook)"` (by default
+`registry.${DOMAIN}/changebook:preview-<name>`), a push, and `previews up <name> --template changebook`.
 
 ### D5 The smoke check
 

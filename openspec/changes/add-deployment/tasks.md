@@ -15,6 +15,6 @@ when the owner asks to deploy; secrets are set by the owner).
 - [x] 2.1 `stacks/changebook/compose.yaml` (D2), the README row, `CHANGEBOOK_PASSPHRASE` in `secrets.example.env`;
       `scripts/check.sh` passes.
 - [x] 2.2 `previews/changebook/compose.yaml` and `seed.sh` (D4), `PREVIEW_CHANGEBOOK_PASSPHRASE` in
-      `secrets.example.env`.
+      `secrets.example.env`; since moved into the previews service (template `changebook`, its secret store).
 - [ ] 2.3 First deploy with the owner: secrets set, data folder owned by uid 1000, `docker compose up -d`, log in at
       `https://changebook.${DOMAIN}`, publish the example from a workstation with the CLI.
