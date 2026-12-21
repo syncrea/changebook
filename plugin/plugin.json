@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "changebook",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "description": "Publish changes as changebooks (walkthrough, diagrams, patch, OpenSpec) for the owner's review and work through the feedback; ships the changebook CLI",
   "author": {
     "name": "Syncrea"

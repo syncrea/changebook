@@ -1,3 +1,10 @@
+## v0.6.1 — 2026-12-21
+
+### Improvements & fixes
+
+- Commenting on a phone: the comment box, threads, dialogs and the reference pane stay above the on-screen keyboard, with the place you comment on in view; and in comment mode a swipe scrolls the page without selecting anything, only a tap selects.
+- The skill asks agents for pictures of everything visual, in the project's own design tools: mockups in a plan before anything is built, real screenshots in a build. `changebook check` warns (`no-picture`) when interface files change and the walkthrough shows none.
+
 ## v0.6.0 — 2026-12-17
 
 ### New
