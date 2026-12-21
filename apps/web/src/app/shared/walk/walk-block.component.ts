@@ -20,7 +20,7 @@ const SPACING: Partial<Record<BlockView['kind'], string>> = {
 /**
  * One block of the walkthrough (add-web D4): the wrapper the app makes (`data-cb-target="walk:<step>/<n>"`, a
  * comment target), with the block's Markdown rendered on its own (its list items are targets `<block>~<path>`, its
- * options a decision slot), or its diagram.
+ * table rows `<block>~r<n>`, its options a decision slot), or its diagram.
  */
 @Component({
   selector: 'app-walk-block',

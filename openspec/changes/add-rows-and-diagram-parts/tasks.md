@@ -53,12 +53,12 @@ The owner approved the plan: all five other kinds of boxes come now (1.5, 3.3), 
 
 ## 2. Web: table rows (`apps/web`; parallel)
 
-- [ ] 2.1 `shared/render-markdown.ts`: number the `<tr>`s of every `<tbody>` (`~r<n>`), option `rowOffset`. Verify: the spec
+- [x] 2.1 `shared/render-markdown.ts`: number the `<tr>`s of every `<tbody>` (`~r<n>`), option `rowOffset`. Verify: the spec
       against `rows-fixture`; list items keep their numbers.
-- [ ] 2.2 `shared/spec/doc-section.component.ts` and `requirement-card.component.ts` pass `rowOffset` (Markdown around task rows;
+- [x] 2.2 `shared/spec/doc-section.component.ts` and `requirement-card.component.ts` pass `rowOffset` (Markdown around task rows;
       a scenario's text after its steps, counted from the format's rows of the scenario). `walk-block.component.ts` needs its
       target only. Verify: specs with a table before and after a task, and one in a scenario.
-- [ ] 2.3 `shared/comments/labels.ts`: rows, messages, notes, participants and entities (D11), the first cell cut at 28
+- [x] 2.3 `shared/comments/labels.ts`: rows, messages, notes, participants and entities (D11), the first cell cut at 28
       characters. Verify: `comments.spec.ts` for each word, also without an index.
 
 ## 3. Web: the parts of diagrams, pins and the look (`apps/web`; parallel)

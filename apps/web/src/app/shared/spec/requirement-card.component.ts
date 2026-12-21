@@ -185,13 +185,17 @@ export class RequirementCardComponent {
     inline: true,
   }));
 
-  /** The requirement's own text: its items are targets of the requirement (D6). */
+  /** The requirement's own text: its items and table rows are targets of the requirement (D6). */
   readonly bodyOptions = computed<MarkdownOptions>(() => ({
     ...this.options(),
     target: this.requirement().ref,
+    ...this.requirement().bodyRows,
   }));
 
-  /** A scenario's text besides its steps: its items count on after the steps (each step is an item, D2). */
+  /**
+   * A scenario's text besides its steps: its items count on after the steps (each step is an item, D2), its table
+   * rows as the format counts them in the scenario.
+   */
   readonly #rest = computed(
     () =>
       new Map(
@@ -201,6 +205,7 @@ export class RequirementCardComponent {
             ...this.options(),
             target: s.ref,
             itemOffset: s.steps.length,
+            ...s.rows,
           } satisfies MarkdownOptions,
         ]),
       ),

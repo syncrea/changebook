@@ -1,4 +1,6 @@
+import { tableRows } from '@changebook/format';
 import { ITEM_FIXTURE } from '@changebook/format/testing/items';
+import { ROW_FIXTURE } from '@changebook/format/testing/rows';
 
 import {
   DECISION_ATTR,
@@ -6,6 +8,7 @@ import {
   renderMarkdown,
   sanitizeSvg,
   svgMarkup,
+  type MarkdownOptions,
 } from './render-markdown';
 
 const dom = (html: string): HTMLElement => {
@@ -205,6 +208,62 @@ describe('list items and decisions (add-list-items-and-quick-decisions D6)', () 
     const root = dom(renderMarkdown(fixture.markdown));
     expect(root.querySelector('[data-cb-target]')).toBeNull();
     expect(root.querySelector(`[${DECISION_ATTR}]`)).toBeNull();
+  });
+});
+
+describe('table rows (add-rows-and-diagram-parts D2, D10)', () => {
+  const target = 'openspec:design#context';
+  const rows = (html: string) =>
+    [...dom(html).querySelectorAll('tr[data-cb-target]')].map((tr) => ({
+      ref: tr.getAttribute('data-cb-target'),
+      cells: [...tr.children].map((td) => td.textContent?.trim()).join('\t'),
+    }));
+
+  it.each(ROW_FIXTURE.filter((c) => !c.tasks))(
+    'numbers the <tr>s as the format does ("$name")',
+    ({ markdown, rows: expected }) => {
+      expect(rows(renderMarkdown(markdown, { target }))).toEqual(
+        expected.map(({ text }, i) => ({
+          ref: `${target}~r${i + 1}`,
+          cells: text,
+        })),
+      );
+    },
+  );
+
+  it('leaves the header row to the whole, and list items their numbers', () => {
+    const markdown = ROW_FIXTURE[1]?.markdown ?? '';
+    const root = dom(renderMarkdown(markdown, { target }));
+    expect(root.querySelector('thead [data-cb-target]')).toBeNull();
+    expect(
+      [...root.querySelectorAll('li')].map((li) =>
+        li.getAttribute('data-cb-target'),
+      ),
+    ).toEqual([`${target}~1`, `${target}~1.1`, `${target}~2`]);
+  });
+
+  it('counts no rows of an option list, as the format does', () => {
+    const table = '| a |\n| - |\n| 1 |';
+    const markdown = `- ( ) One\n\n${table.replace(/^/gm, '  ')}\n- (*) Two\n\n${table}`;
+    expect(tableRows(markdown)).toHaveLength(1);
+    expect(
+      rows(renderMarkdown(markdown, { target })).map((r) => r.ref),
+    ).toEqual([`${target}~r1`]);
+  });
+
+  it('counts on from an offset, up to the rows the target has', () => {
+    const table = '| a |\n| - |\n| 1 |\n| 2 |\n| 3 |';
+    const refs = (options: MarkdownOptions) =>
+      rows(renderMarkdown(table, options)).map((r) => r.ref);
+    expect(refs({ target: 'walk:s/2', rowOffset: 4 })).toEqual([
+      'walk:s/2~r5',
+      'walk:s/2~r6',
+      'walk:s/2~r7',
+    ]);
+    expect(refs({ target: 'walk:s/2', rowOffset: 4, rowCount: 5 })).toEqual([
+      'walk:s/2~r5',
+    ]);
+    expect(refs({})).toEqual([]);
   });
 });
 
