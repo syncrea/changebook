@@ -1,3 +1,9 @@
+## v0.7.0 — 2026-12-21
+
+### New
+
+- From the second round on, the walkthrough shows what is new since the version you reviewed last: new and changed steps are marked, the numbers of the others are dimmed, and a line at the top counts them and links to the comparison.
+
 ## v0.6.1 — 2026-12-21
 
 ### Improvements & fixes

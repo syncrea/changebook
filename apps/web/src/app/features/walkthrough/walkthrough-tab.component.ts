@@ -16,13 +16,16 @@ import {
   ViewContainerRef,
 } from '@angular/core';
 import { DomSanitizer } from '@angular/platform-browser';
-import { locateReference } from '@changebook/format';
+import { RouterLink } from '@angular/router';
+import { locateReference, type StepNews } from '@changebook/format';
 import { apiPaths } from '@changebook/format/contract';
 
+import { ChangeStore } from '../../data/change.store';
 import { CommentModeStore } from '../../data/comment-mode.store';
 import { FilePartsStore } from '../../data/file-parts.store';
 import { ReferenceService } from '../../data/reference.service';
 import { fileOf } from '../../data/references';
+import { lastReviewedBefore, ReviewedStore } from '../../data/reviewed.store';
 import { ThreadsStore } from '../../data/threads.store';
 import { VersionStore } from '../../data/version.store';
 import { IconComponent } from '../../shared/icon.component';
@@ -45,6 +48,8 @@ import { VerdictRowComponent } from '../../shared/comments/verdict-row.component
 import { WalkBlockComponent } from '../../shared/walk/walk-block.component';
 import {
   canonicalOf,
+  NEWS_WORDS,
+  newsLine,
   stepInView,
   stepOfPlace,
   stepThreadsOf,
@@ -74,7 +79,9 @@ const plural = (n: number, one: string, many: string): string =>
 /**
  * The Walkthrough tab (add-web D3, D4): the summary and the commits, then the steps block by block (Markdown,
  * Mermaid, reference chips), the sticky step line, `j`/`k`, the step rail attached to `RailSlot`, hover previews
- * of references, and going to a place (`?at=`) with a pulse. A routed container.
+ * of references, and going to a place (`?at=`) with a pulse. From the second review round on it says what is new since
+ * the version reviewed last: a mark on new and changed steps, the numbers of the others dimmed, never their text. A
+ * routed container.
  */
 @Component({
   selector: 'app-walkthrough-tab',
@@ -82,9 +89,11 @@ const plural = (n: number, one: string, many: string): string =>
     IconComponent,
     KeyDirective,
     RefLinksDirective,
+    RouterLink,
     VerdictRowComponent,
     WalkBlockComponent,
   ],
+  providers: [ReviewedStore],
   host: {
     class: 'block',
     '(window:scroll)': 'spy()',
@@ -104,7 +113,7 @@ const plural = (n: number, one: string, many: string): string =>
             @if (step.number === 0) {
               <app-icon name="walkthrough" class="size-3.75" />
             } @else {
-              {{ step.number }}
+              <span [class.opacity-45]="step.dimmed">{{ step.number }}</span>
             }
             @if (step.threads) {
               <span
@@ -192,8 +201,25 @@ const plural = (n: number, one: string, many: string): string =>
                 ></p>
               }
               @if (commits(); as c) {
-                <p class="m-0 mb-6 font-mono text-label text-mist">
+                <p
+                  class="m-0 font-mono text-label text-mist"
+                  [class]="news() === null ? 'mb-6' : 'mb-2'"
+                >
                   {{ c }}
+                </p>
+              }
+              @if (news(); as n) {
+                <p
+                  class="m-0 mb-6 text-note text-graphite"
+                  data-cb-ui="news"
+                  role="note"
+                >
+                  Since your review of v{{ n.from }}: {{ n.line }}.
+                  <a
+                    class="whitespace-nowrap text-ink underline decoration-edge underline-offset-3 hover:decoration-ink"
+                    [routerLink]="n.compare"
+                    >See the differences</a
+                  >
                 </p>
               }
               @for (block of step.blocks; track block.target) {
@@ -210,6 +236,7 @@ const plural = (n: number, one: string, many: string): string =>
               <div class="mb-3.5 flex items-baseline gap-3.5 max-phone:gap-2.5">
                 <span
                   class="min-w-4.5 shrink-0 font-mono text-address font-semibold text-mist"
+                  [class.opacity-45]="marks().get(step.slug) === 'same'"
                   aria-hidden="true"
                   >{{ step.number }}</span
                 >
@@ -220,6 +247,13 @@ const plural = (n: number, one: string, many: string): string =>
                   [attr.data-cb-label]="'Step ' + step.number"
                   [innerHTML]="headings()[step.number]"
                 ></h2>
+                @if (NEWS_WORDS[marks().get(step.slug) ?? 'same']; as word) {
+                  <span
+                    class="shrink-0 rounded-pill bg-inset px-2 py-0.5 text-tag font-strong whitespace-nowrap text-graphite"
+                    data-cb-ui="news"
+                    >{{ word }}</span
+                  >
+                }
               </div>
               <div class="pl-8 max-phone:pl-0">
                 @for (block of step.blocks; track block.target) {
@@ -301,6 +335,8 @@ const plural = (n: number, one: string, many: string): string =>
 })
 export class WalkthroughTabComponent {
   readonly version = inject(VersionStore);
+  readonly #change = inject(ChangeStore);
+  readonly #reviewed = inject(ReviewedStore);
   readonly #files = inject(FilePartsStore);
   readonly threads = inject(ThreadsStore);
   readonly mode = inject(CommentModeStore);
@@ -318,6 +354,29 @@ export class WalkthroughTabComponent {
   readonly steps = computed(() =>
     stepViewsOf(this.version.index()?.walkthrough),
   );
+
+  readonly NEWS_WORDS = NEWS_WORDS;
+  /** What is new in each step since the version reviewed last, by slug; empty without one. */
+  readonly marks = computed<ReadonlyMap<string, StepNews>>(
+    () => this.#reviewed.since()?.steps ?? new Map(),
+  );
+  /** The line that says so under the summary. */
+  readonly news = computed(() => {
+    const since = this.#reviewed.since();
+    return since === null
+      ? null
+      : {
+          from: since.version,
+          line: newsLine(since),
+          compare: [
+            '/c',
+            this.version.id(),
+            'compare',
+            since.version,
+            this.version.number(),
+          ],
+        };
+  });
 
   /** The step in view: 0 is the intro. */
   readonly current = signal(0);
@@ -376,7 +435,8 @@ export class WalkthroughTabComponent {
       slug: step.slug,
       number: step.number,
       name: step.name,
-      label: step.number === 0 ? 'Intro' : `Step ${step.number}: ${step.name}`,
+      label: `${step.number === 0 ? 'Intro' : `Step ${step.number}: ${step.name}`}${this.#newsLabel(step.slug)}`,
+      dimmed: this.marks().get(step.slug) === 'same',
       current: step.number === this.current(),
       threads: this.#stepThreads().get(step.slug) ?? null,
     })),
@@ -466,12 +526,31 @@ export class WalkthroughTabComponent {
       destroyRef,
     );
 
+    effect(() => {
+      const id = this.version.id();
+      const n = this.version.number();
+      const reviews = this.#change.reviews();
+      const from =
+        n === null || this.#change.id() !== id
+          ? null
+          : lastReviewedBefore(reviews, n);
+      untracked(() => void this.#reviewed.open(id, from));
+    });
+
     // A back-link or "Open in its tab" names a place (`?at=`): go there and let it stand out.
     effect(() => {
       const at = this.refs.at();
       if (at === null || this.steps().length === 0) return;
       untracked(() => this.#reveal(at));
     });
+  }
+
+  #newsLabel(slug: string): string {
+    const since = this.#reviewed.since();
+    const word = NEWS_WORDS[since?.steps.get(slug) ?? 'same'];
+    return since === null || word === null
+      ? ''
+      : ` (${word.toLowerCase()} since v${since.version})`;
   }
 
   /** Moves one step down (1) or up (-1). */
