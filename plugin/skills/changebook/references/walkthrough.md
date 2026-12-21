@@ -16,6 +16,9 @@ walkthrough when you know the whole change.
   attach to blocks; keep paragraphs short so a comment can point at one thought.
 - **List items**: every item of a list is a place of its own (`walk:<step>/2~3`, nested `~3.1`), in the walkthrough
   and in every OpenSpec document. Put separate points in separate items, so a comment can name one.
+- **Table rows**: every row below the header is a place too (`walk:<step>/2~r3`), in the same documents. One point per
+  row, and a first cell that names it ("Counter went down", not "3"): the comment is shown with that name, and stays
+  with the row when you rewrite the other cells.
 - Markdown is CommonMark with GFM tables and task lists. No raw HTML.
 
 ## Telling it like a demo
@@ -51,19 +54,26 @@ A diagram is worth it wherever a reader would otherwise build the picture in the
 each other, a flow with branches, a lifecycle, a data shape. Aim for at least one per walkthrough (`check` warns
 otherwise), at most one per step.
 
-| What you want to show                             | Diagram                | Linked nodes |
-| ------------------------------------------------- | ---------------------- | ------------ |
-| The parts and how they connect (overview)         | `flowchart LR` or `TD` | yes          |
-| A flow with decisions                             | `flowchart TD`         | yes          |
-| A conversation between parts (client, API, store) | `sequenceDiagram`      | no           |
-| A lifecycle (states and what moves between them)  | `stateDiagram-v2`      | yes          |
-| Data shapes and their relations                   | `classDiagram`         | yes          |
+| What you want to show                             | Diagram                | Can have click links | Can be commented on                |
+| ------------------------------------------------- | ---------------------- | -------------------- | ---------------------------------- |
+| The parts and how they connect (overview)         | `flowchart LR` or `TD` | yes                  | boxes                              |
+| A flow with decisions                             | `flowchart TD`         | yes                  | boxes                              |
+| A conversation between parts (client, API, store) | `sequenceDiagram`      | no                   | each participant, message and note |
+| A lifecycle (states and what moves between them)  | `stateDiagram-v2`      | yes                  | states                             |
+| Data shapes and their relations                   | `classDiagram`         | yes                  | classes                            |
+| Database tables and their relations               | `erDiagram`            | no                   | entities                           |
+
+The named boxes of C4, architecture (services only), requirement, kanban and block diagrams can be commented on too, not
+linked. Everywhere else (arrows outside sequence diagrams, `alt` and `loop` frames, gantt, mindmap, pie, …) a comment
+goes on the whole diagram.
 
 - Under about 15 nodes. Labels in plain words ("checks the passkey"), not identifiers alone.
 - Short node ids (`guard`, `store`) and the label in brackets; quote labels that contain punctuation:
   `api["POST /api/login (passkey)"]`.
 - Link every node that stands for code with a `click` line to its lines (`patch:` for changed code, `code:` for
-  unchanged code, `spec:` for a requirement). In a sequence diagram, link the parts in the sentence below it.
+  unchanged code, `spec:` for a requirement). Where a diagram cannot have click links, link the
+  parts in the sentence below it.
+- Give every message of a sequence diagram words: the owner comments on single messages.
 - No `%%{init}%%` directives, no styling: the web gives every diagram the same look.
 - No Mermaid keywords as node ids (`graph`, `end`, `class`, `style`, `subgraph`, …): write `msgraph`, not `graph`.
 - `changebook check` parses every diagram with Mermaid's own parser (the version the web uses) and reports

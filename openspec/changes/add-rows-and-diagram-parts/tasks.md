@@ -93,7 +93,7 @@ The owner approved the plan: all five other kinds of boxes come now (1.5, 3.3), 
 
 ## 5. Skill (`plugin/skills/changebook`; parallel)
 
-- [ ] 5.1 `references/walkthrough.md`: the diagram table gets "Can be commented on"; rows are places (one point per row, a
+- [x] 5.1 `references/walkthrough.md`: the diagram table gets "Can be commented on"; rows are places (one point per row, a
       first cell that names it). `references/references.md`: the new forms, `refs --items`. `references/feedback.md`: how the places
       read. `SKILL.md`: one line where list items are named. Verify: every example resolves with the built CLI.
 

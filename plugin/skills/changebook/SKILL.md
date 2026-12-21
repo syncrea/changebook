@@ -122,8 +122,8 @@ and a finished change) and the diagram guide are in [references/walkthrough.md](
   plan: the code it will change; `check` bundles those files),
   `spec:` and `openspec:` for the requirement or decision a step fulfils, `walk:` back to an earlier step. The link
   text names the thing (`[the guard](patch:src/guard.ts#L12-L30)`), never "here".
-- **Every list item is a place** the owner can comment on (`walk:<step>/2~3`, `openspec:design#open-questions~1`):
-  one point per item.
+- **Every list item, table row and sequence message is a place** the owner can comment on (`walk:<step>/2~3`,
+  `openspec:design#open-questions~1`, `walk:<step>/2~r3`, `walk:<step>/1~m4`): one point per item or row.
 - **A question with a few clear answers** (often in the design's "Open Questions") gets them as `( )` lines nested
   under it, 2 to 6, so the owner picks one with a click; mark at most one `(*)` when you have a reason to prefer it,
   and give the reason in the question. Never to ask approval of the whole change. Details in
