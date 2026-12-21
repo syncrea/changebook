@@ -95,6 +95,7 @@ describe('the OpenSpec change as the Spec tab shows it (D7)', () => {
           { word: 'AND', text: 'exits with 0' },
         ],
         rest: '',
+        paths: { steps: [[1], [2], [3]], rest: [] },
       },
     ]);
     expect(view.requirements[2]?.body).toBe('**Reason**: nobody used it.');

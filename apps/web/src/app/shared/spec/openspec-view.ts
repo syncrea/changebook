@@ -1,8 +1,10 @@
 import {
+  listItems,
   tableRows,
   taskRows,
   type DeltaOperation,
   type DeltaSpec,
+  type ListItem,
   type OpenSpecChange,
   type OpenSpecDoc,
   type Requirement,
@@ -72,12 +74,22 @@ export interface ScenarioStep {
   readonly text: string;
 }
 
+/** The item paths of a scenario's parts as the format numbers them (`[1, 1]`: nested under the first step). */
+export interface ScenarioPaths {
+  /** Of each step. */
+  readonly steps: readonly (readonly number[])[];
+  /** Of each top-level item of the rest. */
+  readonly rest: readonly (readonly number[])[];
+}
+
 export interface ScenarioView {
   readonly ref: string;
   readonly name: string;
   readonly steps: readonly ScenarioStep[];
   /** What the scenario says besides its steps, as Markdown. */
   readonly rest: string;
+  /** Which items these are; absent when the web cuts the text otherwise than the format: then none is a target. */
+  readonly paths?: ScenarioPaths;
   /** The table rows of {@link rest}, when it has any. */
   readonly rows?: RowMarks;
 }
@@ -388,6 +400,37 @@ export const scenarioSteps = (
   return { steps, rest: rest.join('\n').trim() };
 };
 
+/**
+ * The numbers the format gives a scenario's steps and the items of its rest: what is nested under a step stands
+ * beside it in the rest, yet is `~1.1`. Undefined when the two do not show the same items: a comment never lands
+ * on another item.
+ */
+const scenarioPaths = (
+  lines: readonly string[],
+  items: readonly ListItem[],
+  { steps, rest }: ReturnType<typeof scenarioSteps>,
+): ScenarioPaths | undefined => {
+  const stepPaths: (readonly number[])[] = [];
+  const others: ListItem[] = [];
+  const cut = (item: ListItem): void => {
+    if (!STEP.test(lines[item.line - 1] ?? '')) {
+      others.push(item);
+      return;
+    }
+    stepPaths.push(item.path);
+    item.items.forEach(cut);
+  };
+  items.forEach(cut);
+  const shown = listItems(rest).items;
+  const agree =
+    stepPaths.length === steps.length &&
+    shown.length === others.length &&
+    shown.every((item, i) => item.text === others[i]?.text);
+  return agree
+    ? { steps: stepPaths, rest: others.map((item) => item.path) }
+    : undefined;
+};
+
 const scenarioView = (
   lines: readonly string[],
   capability: string,
@@ -395,13 +438,15 @@ const scenarioView = (
   scenario: Scenario,
   end: number,
 ): ScenarioView => {
-  const { steps, rest } = scenarioSteps(
+  const cut = scenarioSteps(
     linesOf(
       lines,
       scenario.line + 1,
       Math.min(end, endAfter(lines, scenario.line, 4)),
     ),
   );
+  const { steps, rest } = cut;
+  const paths = scenarioPaths(lines, scenario.items, cut);
   const shown = tableRows(rest).length;
   const [marks] = rowMarks(
     [rest],
@@ -413,6 +458,7 @@ const scenarioView = (
     name: scenario.name,
     steps,
     rest,
+    ...(paths === undefined ? {} : { paths }),
     ...withRows(marks),
   };
 };

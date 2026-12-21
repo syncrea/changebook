@@ -4,6 +4,7 @@ import {
   formatReference,
   isExternalLink,
   itemAt,
+  itemNumber,
   listItems,
   MAX_ITEM_DEPTH,
   parseReference,
@@ -45,6 +46,8 @@ export interface MarkdownOptions {
   readonly target?: string;
   /** Top-level items of the same target in Markdown rendered before this one (a section cut around task rows). */
   readonly itemOffset?: number;
+  /** The path of each top-level item in the target, when they do not simply count on; one without a path stays plain. */
+  readonly itemPaths?: readonly (readonly number[])[];
   /** Table rows of the same target before this Markdown (in runs rendered before it, or not shown as rows). */
   readonly rowOffset?: number;
   /** How many rows the target has in all; a row past them is not its own and stays plain. */
@@ -428,6 +431,15 @@ const markItems = (
 ): void => {
   const paths = new Map<Element, readonly number[]>();
   const offset = options.itemOffset ?? 0;
+  /** The item's path in the target: its path in this text, with its first number replaced. */
+  const inTarget = ([
+    first = 0,
+    ...rest
+  ]: readonly number[]): readonly number[] => {
+    if (options.itemPaths === undefined) return [first + offset, ...rest];
+    const start = options.itemPaths[first - 1];
+    return start === undefined ? [] : [...start, ...rest];
+  };
   const walk = (
     node: Element | DocumentFragment,
     path: readonly number[],
@@ -440,11 +452,12 @@ const markItems = (
           counter.n++;
           const own = [...path, counter.n];
           paths.set(li, own);
-          const [first = 0, ...rest] = own;
-          li.setAttribute(
-            TARGET_ATTR_NAME,
-            `${target}~${[first + offset, ...rest].join('.')}`,
-          );
+          const inside = inTarget(own);
+          if (inside.length > 0 && inside.length <= MAX_ITEM_DEPTH)
+            li.setAttribute(
+              TARGET_ATTR_NAME,
+              `${target}~${itemNumber(inside)}`,
+            );
           walk(li, own, { n: 0 });
         }
       } else if (child.tagName === 'BLOCKQUOTE') walk(child, path, counter);

@@ -1,4 +1,5 @@
 import { Component, computed, input, output } from '@angular/core';
+import { itemNumber } from '@changebook/format';
 
 import type { BacklinkRow } from '../../data/references';
 import { ButtonDirective } from '../button.directive';
@@ -115,7 +116,7 @@ const noBacklinks = (): readonly BacklinkRow[] => [];
                   @for (step of scenario.steps; track $index) {
                     <div
                       class="-mx-1 grid grid-cols-[3.25rem_1fr] gap-x-2.5 rounded-small px-1"
-                      [attr.data-cb-target]="scenario.ref + '~' + ($index + 1)"
+                      [attr.data-cb-target]="stepRef(scenario, $index)"
                     >
                       <dt
                         class="pt-px font-mono text-tag font-semibold tracking-wide text-mist"
@@ -193,8 +194,8 @@ export class RequirementCardComponent {
   }));
 
   /**
-   * A scenario's text besides its steps: its items count on after the steps (each step is an item, D2), its table
-   * rows as the format counts them in the scenario.
+   * A scenario's text besides its steps: its items and its table rows have the numbers the format gives them in the
+   * scenario (what is nested under the first step is `~1.1`).
    */
   readonly #rest = computed(
     () =>
@@ -204,12 +205,18 @@ export class RequirementCardComponent {
           {
             ...this.options(),
             target: s.ref,
-            itemOffset: s.steps.length,
+            itemPaths: s.paths?.rest ?? [],
             ...s.rows,
           } satisfies MarkdownOptions,
         ]),
       ),
   );
+
+  /** The reference of a step, or null when its number is not sure. */
+  stepRef(scenario: ScenarioView, at: number): string | null {
+    const path = scenario.paths?.steps[at];
+    return path === undefined ? null : `${scenario.ref}~${itemNumber(path)}`;
+  }
 
   restOptions(scenario: ScenarioView): MarkdownOptions {
     return this.#rest().get(scenario.ref) ?? this.options();
