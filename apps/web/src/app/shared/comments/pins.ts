@@ -51,6 +51,8 @@ const BASE =
 const WHERE = {
   /** At the top right of a block or card, in its side padding. */
   float: 'absolute top-0.5 -right-9 max-phone:-top-3.5 max-phone:-right-2.5',
+  /** Beside a table row, at the height of its first line; on phones on the row's right end, half in the margin. */
+  row: 'absolute top-1.5 -right-9 max-phone:top-1 max-phone:-right-3.5',
   /** In a slot the target gave (a diff line's code cell). */
   slot: 'relative size-5',
   /** Over a diagram node: placed on the node's box. */
@@ -102,7 +104,7 @@ const hostOf = (
   if (slot !== undefined) return { host: slot, where: 'slot' };
   if (target instanceof HTMLTableRowElement) {
     const cell = target.cells[target.cells.length - 1];
-    if (cell !== undefined) return { host: cell, where: 'float' };
+    if (cell !== undefined) return { host: cell, where: 'row' };
   }
   if (!(target instanceof HTMLElement)) {
     let host: Element | null = target.parentElement;
@@ -149,15 +151,16 @@ export const placePin = (
       pin.replaceChildren(checkMark(target.ownerDocument));
     else pin.textContent = content;
   }
-  if (where === 'float' && host.getAttribute('data-cb-anchored') === null)
+  if (where !== 'slot' && host.getAttribute('data-cb-anchored') === null)
     host.setAttribute('data-cb-anchored', '');
   if (where === 'overlay') {
-    if (host.getAttribute('data-cb-anchored') === null)
-      host.setAttribute('data-cb-anchored', '');
-    const box = target.getBoundingClientRect();
+    // The host scrolls a wide diagram sideways on phones, and the pin with it: its place counts from the content.
+    const box = (
+      target.querySelector(':scope > .cb-area') ?? target
+    ).getBoundingClientRect();
     const frame = host.getBoundingClientRect();
-    pin.style.left = `${box.right - frame.left}px`;
-    pin.style.top = `${box.top - frame.top}px`;
+    pin.style.left = `${box.right - frame.left + host.scrollLeft}px`;
+    pin.style.top = `${box.top - frame.top + host.scrollTop}px`;
   }
   if (pin.parentElement !== host) host.append(pin);
   return pin;

@@ -1,15 +1,21 @@
-import type { Diagram } from '@changebook/format';
+import { SEQUENCE_DIAGRAM, type Diagram } from '@changebook/format';
 
 import { sanitizeSvg, svgMarkup } from '../render-markdown';
+import {
+  findNodes,
+  markSequence,
+  nodeTarget,
+  removeNames,
+} from './diagram-parts';
 
 /** A diagram rendered: the finished SVG markup, or why Mermaid refused it. */
 export type DiagramRender =
   | { readonly ok: true; readonly svg: string }
   | { readonly ok: false; readonly error: string };
 
-/** What the web adds to a diagram's nodes (add-web D5). */
+/** What the web adds to a diagram's parts (add-web D5, add-rows-and-diagram-parts D5). */
 export interface DiagramMarks {
-  /** The block's reference, `walk:<step>/<n>`; each node's target is `<place>/<node>`. */
+  /** The block's reference, `walk:<step>/<n>`; a box's target is `<place>/<id>`, a message's `<place>~m<n>`. */
   readonly place: string;
   /** The linked nodes: node id → canonical reference. */
   readonly links: Readonly<Record<string, string>>;
@@ -19,62 +25,21 @@ export interface DiagramMarks {
 export const stripDirectives = (source: string): string =>
   source.replace(/%%\{[\s\S]*?\}%%/g, '');
 
-const escapeRegExp = (text: string): string =>
-  text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-
-/**
- * How Mermaid names a node's group per diagram type (Mermaid 12.2, pinned; `mermaid.spec.ts` renders the
- * example's diagrams and fails when an update changes these).
- */
-const nodePattern = (type: string, id: string): RegExp | undefined => {
-  const name = escapeRegExp(id);
-  switch (type) {
-    case 'flowchart':
-    case 'graph':
-      return new RegExp(`(?:^|-)flowchart-${name}-\\d+$`);
-    case 'classDiagram':
-      return new RegExp(`(?:^|-)classId-${name}-\\d+$`);
-    case 'stateDiagram':
-    case 'stateDiagram-v2':
-      return new RegExp(`(?:^|-)state-${name}-\\d+$`);
-    default:
-      return undefined;
-  }
-};
-
-/** Finds the SVG group of each node of a diagram by its id: node id → element. */
-export const findNodes = (
-  root: ParentNode,
-  diagram: Diagram,
-): ReadonlyMap<string, Element> => {
-  const found = new Map<string, Element>();
-  if (!diagram.linkable) return found;
-  const groups = Array.from(root.querySelectorAll('g[id]'));
-  for (const node of diagram.nodes) {
-    const pattern = nodePattern(diagram.type, node.id);
-    const group = groups.find((g) => pattern?.test(g.id) === true);
-    if (group !== undefined) found.set(node.id, group);
-  }
-  return found;
-};
-
 /** The node's label as drawn (its text), or its id. */
 const labelOf = (group: Element, id: string): string =>
   group.textContent?.replace(/\s+/g, ' ').trim() || id;
 
-/**
- * Sanitizes Mermaid's SVG and marks its nodes: every node is a comment target (`data-cb-target`), a linked node
- * is a link (`role="link"`, `tabindex="0"`, `aria-label`, `data-ref`), shown by `.cb-link` (underlined label).
- */
-export const finishDiagram = (
-  svg: string,
+/** Marks the boxes of a diagram that is no sequence diagram, and makes the linked ones links. */
+const markBoxes = (
+  root: ParentNode,
   diagram: Diagram,
   marks: DiagramMarks,
-): string => {
-  const fragment = sanitizeSvg(svg);
-  for (const [id, group] of findNodes(fragment, diagram)) {
+): void => {
+  for (const [id, group] of findNodes(root, diagram)) {
+    group.setAttribute('data-cb-target', nodeTarget(marks.place, id));
+    // The other kinds draw more than the name (an entity's columns): their label comes from the index.
+    if (!diagram.linkable) continue;
     const label = labelOf(group, id);
-    group.setAttribute('data-cb-target', `${marks.place}/${id}`);
     group.setAttribute('data-cb-label', `Node '${label}'`);
     const ref = marks.links[id];
     if (ref === undefined) continue;
@@ -84,6 +49,40 @@ export const finishDiagram = (
     group.setAttribute('tabindex', '0');
     group.setAttribute('aria-label', `${label}, opens ${ref}`);
   }
+};
+
+/** On phones a sequence diagram is never drawn below this part of its own size (D10); it scrolls sideways instead. */
+const SMALLEST_SCALE = 0.75;
+
+/** Tells styles.css the smallest width of a sequence diagram on phones. */
+const setSmallestWidth = (svg: SVGElement): void => {
+  const width = Number(
+    (svg.getAttribute('viewBox') ?? '').trim().split(/[\s,]+/)[2],
+  );
+  if (width > 0)
+    svg.style.setProperty(
+      '--diagram-min',
+      `${Math.ceil(width * SMALLEST_SCALE)}px`,
+    );
+};
+
+/**
+ * Sanitizes Mermaid's SVG and marks its parts as comment targets (`data-cb-target`): the boxes of every commentable
+ * kind, and the messages and notes of a sequence diagram (`diagram-parts.ts`). A linked node is a link
+ * (`role="link"`, `tabindex="0"`, `aria-label`, `data-ref`), shown by `.cb-link` (underlined label).
+ */
+export const finishDiagram = (
+  svg: string,
+  diagram: Diagram,
+  marks: DiagramMarks,
+): string => {
+  const fragment = sanitizeSvg(svg);
+  if (diagram.type === SEQUENCE_DIAGRAM) {
+    markSequence(fragment, diagram, marks.place);
+    const root = fragment.querySelector('svg');
+    if (root !== null) setSmallestWidth(root);
+  } else markBoxes(fragment, diagram, marks);
+  removeNames(fragment);
   // Mermaid marks the SVG `role="graphics-document document"`; its linked nodes stay reachable by keyboard and
   // screen reader (an `img` role would hide them).
   return svgMarkup(fragment);

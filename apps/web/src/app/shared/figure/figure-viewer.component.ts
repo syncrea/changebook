@@ -13,6 +13,7 @@ import {
 
 import { ButtonDirective } from '../button.directive';
 import { IconComponent } from '../icon.component';
+import { unmarkDiagram } from '../walk/diagram-parts';
 import type { Figure, FigureFollow } from './figure';
 import {
   clampView,
@@ -271,10 +272,9 @@ export class FigureViewerComponent {
     if (host === undefined || svg == null) return;
     this.size.set(svgSize(svg));
     const followable = this.figure.kind === 'diagram' && this.figure.followable;
-    for (const node of Array.from(host.querySelectorAll('[data-cb-target]'))) {
-      node.removeAttribute('data-cb-target');
-      node.removeAttribute('data-cb-label');
-      if (followable || !node.hasAttribute('data-ref')) continue;
+    unmarkDiagram(host);
+    if (followable) return;
+    for (const node of Array.from(host.querySelectorAll('[data-ref]'))) {
       for (const name of ['data-ref', 'role', 'tabindex', 'aria-label'])
         node.removeAttribute(name);
       node.classList.remove('cb-link');
