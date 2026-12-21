@@ -261,6 +261,54 @@ describe('refs, check and pack', () => {
     });
   });
 
+  it('lists rows, messages and notes only with --items, participants and entities always', async () => {
+    const walkthrough = '.changebook/hello-name/walkthrough.md';
+    repo.write(
+      walkthrough,
+      `${repo.read(walkthrough)}
+## The answers
+
+| Case            | Answer |
+| --------------- | ------ |
+| Unknown passkey | 404    |
+
+\`\`\`mermaid
+sequenceDiagram
+  participant P as login page
+  P->>api: signature
+  Note over P: only once
+\`\`\`
+
+\`\`\`mermaid
+erDiagram
+  CUSTOMER ||--o{ "Delivery Address" : has
+\`\`\`
+`,
+    );
+    const lines = async (...flags: readonly string[]) => {
+      const run = await repo.run(['refs', 'walk', ...flags]);
+      expect(run.code, run.stderr).toBe(0);
+      return run.stdout
+        .split('\n')
+        .filter((line) => /^walk:the-answers\/\d[/~]/.test(line))
+        .map((line) => line.replace(/ {2,}/, '  '));
+    };
+    const boxes = [
+      "walk:the-answers/2/P  Participant 'login page'",
+      "walk:the-answers/2/api  Participant 'api'",
+      "walk:the-answers/3/CUSTOMER  Entity 'CUSTOMER'",
+      "walk:the-answers/3/Delivery%20Address  Entity 'Delivery Address'",
+    ];
+    expect(await lines()).toEqual(boxes);
+    expect(await lines('--items')).toEqual([
+      "walk:the-answers/1~r1  Row 1 'Unknown passkey' of block 1 of 'The answers'",
+      ...boxes.slice(0, 2),
+      "walk:the-answers/2~m1  Message 1 'login page → api: signature' of block 2 of 'The answers'",
+      "walk:the-answers/2~n1  Note 1 'only once' of block 2 of 'The answers'",
+      ...boxes.slice(2),
+    ]);
+  });
+
   it('reports a typo in a reference with its line and the closest match, and exits 1', async () => {
     const walkthrough = repo.read('.changebook/hello-name/walkthrough.md');
     repo.write(

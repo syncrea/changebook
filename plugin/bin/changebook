@@ -29804,12 +29804,17 @@ var BLOCK_WORDS = {
   blockquote: "quote",
   image: "image"
 };
+var boxPlace = (id, diagram) => {
+  const word = boxWord(diagram?.type ?? "");
+  const name = word === "node" ? id : diagram?.nodes.find((node2) => node2.id === id)?.label ?? id;
+  return `${word} ${name}`;
+};
 var walkPlace = (reference, index) => {
   const step = index?.walkthrough?.steps.find((s) => s.slug === reference.step);
   const name = step === void 0 ? reference.step : step.heading === "" ? "intro" : step.heading;
   const block = reference.block === void 0 ? void 0 : step?.blocks.find((b) => b.n === reference.block);
   const blockText = reference.block === void 0 ? "" : `, ${block === void 0 ? "block" : BLOCK_WORDS[block.kind] ?? "paragraph"} ${reference.block}`;
-  return `walkthrough step ${JSON.stringify(name)}${blockText}${reference.node === void 0 ? "" : `, node ${reference.node}`}`;
+  return `walkthrough step ${JSON.stringify(name)}${blockText}${reference.node === void 0 ? "" : `, ${boxPlace(reference.node, block?.diagram)}`}`;
 };
 var labelOf = (target, index) => {
   if (index === void 0) return void 0;
@@ -29840,10 +29845,25 @@ var itemPlace = (reference, target, index) => {
   const word = reference.kind === "spec" && reference.scenario !== void 0 ? "step" : "item";
   return `${parentPlace(parent, target.slice(0, target.indexOf("~")), index)}, ${word} ${item.join(".")}`;
 };
+var partName = (part, target, index) => {
+  if (index === void 0) return "";
+  const found = readTarget(index, NO_PARTS, target);
+  if (!found.ok) return "";
+  const { text } = found.value;
+  const name = part.kind === "row" ? (text.split("	")[0] ?? "").trim() : text;
+  if (name === "") return "";
+  return ` (${part.kind === "message" ? name : JSON.stringify(name)})`;
+};
+var partPlace = (reference, target, index) => {
+  const { part, ...parent } = reference;
+  return `${parentPlace(parent, target.slice(0, target.indexOf("~")), index)}, ${part.kind} ${part.n}${partName(part, target, index)}`;
+};
 var placeOf = (target, index) => {
   const parsed = parseTarget(target);
   if (!parsed.ok) return target;
   const reference = parsed.value;
+  if ("part" in reference && reference.part !== void 0)
+    return partPlace({ ...reference, part: reference.part }, target, index);
   switch (reference.kind) {
     case "bundle":
       return "the change as a whole";
@@ -30550,6 +30570,12 @@ var pull = async (ctx, idArg, options) => {
 
 // packages/cli/src/commands/refs.ts
 var REF_KINDS = ["patch", "code", "spec", "openspec", "walk"];
+var ITEM_KINDS = [
+  "item",
+  "row",
+  "message",
+  "note"
+];
 var EXCERPT = 60;
 var excerpt = (text) => {
   const line = (text.split("\n").find((l) => l.trim() !== "") ?? "").trim();
@@ -30576,7 +30602,7 @@ var targetsWithText = ({
 });
 var selectTargets = (targets, kind, options) => targets.filter((t) => t.kind !== "bundle" && t.kind !== "asset").filter((t) => kind === void 0 || t.ref.startsWith(`${kind}:`)).filter((t) => options.file === void 0 || t.path === options.file).filter(
   (t) => options.old === true || !(t.kind === "diff-lines" && t.lines?.side === "old")
-).filter((t) => options.items === true || t.kind !== "item").map((t) => ({
+).filter((t) => options.items === true || !ITEM_KINDS.includes(t.kind)).map((t) => ({
   ref: t.ref,
   kind: t.kind,
   label: refLabel(t),
@@ -31270,7 +31296,10 @@ var bundleCommands = (program2, ctx, done) => {
   ).option(
     "--match <text>",
     "with code --file: only the lines that contain the text"
-  ).option("--old", "also the runs of deleted lines").option("--items", "also the list items, with the options of decisions").option("--json", "as JSON").option("--bundle <id>", "the bundle (default: the only one)").action(
+  ).option("--old", "also the runs of deleted lines").option(
+    "--items",
+    "also the list items (with the options of decisions), table rows, and the messages and notes of sequence diagrams"
+  ).option("--json", "as JSON").option("--bundle <id>", "the bundle (default: the only one)").action(
     async (kind, flags) => refs(ctx, await local(flags), kind, flags)
   );
   program2.command("check").description(

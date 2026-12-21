@@ -1,3 +1,5 @@
+import { appendFile, writeFile } from 'node:fs/promises';
+
 import { COMMENT_ID } from '@changebook/format';
 import {
   apiPaths,
@@ -7,6 +9,7 @@ import {
   threadSchema,
   type Thread,
 } from '@changebook/format/contract';
+import { buildBundle } from '@changebook/format/testing';
 
 import {
   cookieOf,
@@ -17,6 +20,7 @@ import {
   testApp,
   type TestApp,
 } from '../../test-app.spec-support.js';
+import { dataLayout } from '../bundles/layout.js';
 
 const ID = 'hello-name';
 const COMMENTS = apiPaths.comments(ID);
@@ -435,6 +439,259 @@ describe('comments and reviews', () => {
         target: QUESTION,
       });
       expect(placed?.choice?.option).toBe(YES);
+    });
+  });
+
+  /** Version `n` of a bundle that only tells a story. */
+  const story = (n: number, walkthrough: string) =>
+    buildBundle({
+      id: ID,
+      version: n,
+      files: { 'src/a.ts': { before: 'a\n', after: `b${n}\n` } },
+      walkthrough,
+      json: n === 1 ? {} : { versionNote: `Version ${n}.` },
+    });
+  const publishAll = async (app: TestApp, stories: readonly string[]) => {
+    for (const [i, walkthrough] of stories.entries()) {
+      const answer = await app.publish(story(i + 1, walkthrough));
+      expect(answer.status, JSON.stringify(answer.body)).toBe(201);
+    }
+  };
+  /** Per version, where each thread sits, by its body. */
+  const placements = async (app: TestApp, versions: readonly number[]) =>
+    Promise.all(
+      versions.map(async (version) =>
+        Object.fromEntries(
+          (await listed(app, `?version=${version}`)).map((t) => [
+            t.body,
+            [t.placement.result, t.placement.target],
+          ]),
+        ),
+      ),
+    );
+
+  describe('table rows and the parts of diagrams', () => {
+    const V1 = `# Login
+
+## Login
+
+What the server refuses:
+
+| Case              | Answer |
+| ----------------- | ------ |
+| Unknown passkey   | 404    |
+| Old challenge     | 410    |
+| Counter went down | 409    |
+
+\`\`\`mermaid
+sequenceDiagram
+  participant P as login page
+  participant api as API
+  P->>api: name
+  api-->>P: 404
+  api-->>P: challenge
+  P->>api: signature
+  Note over P,api: only once
+\`\`\`
+
+\`\`\`mermaid
+erDiagram
+  CUSTOMER ||--o{ "Delivery Address" : has
+\`\`\`
+`;
+    // A row and a message above the commented ones, and a paragraph above the ER diagram.
+    const V2 = V1.replace(
+      '| Unknown passkey ',
+      '| No name | 400 |\n| Unknown passkey ',
+    )
+      .replace('  P->>api: name', '  P->>P: read the name\n  P->>api: name')
+      .replace(
+        '```mermaid\nerDiagram',
+        'What it keeps:\n\n```mermaid\nerDiagram',
+      );
+    // Another answer in the commented row, another id for the page, and the paragraph gone again.
+    const V3 = V2.replace('| 409 ', '| 403 ')
+      .replaceAll(/\bP\b/g, 'Page')
+      .replace('What it keeps:\n\n', '');
+
+    it('stores the snapshot of each and places it over three versions, also from indexes of version 4', async () => {
+      const app = await backend.start();
+      await publishAll(app, [V1, V2, V3]);
+      const comment = async (body: string, target: string) => {
+        const answer = await app.request('POST', COMMENTS, {
+          body: { version: 1, target, body },
+        });
+        expect(answer.status, JSON.stringify(answer.body)).toBe(201);
+        return threadSchema.parse(answer.body).anchor;
+      };
+      const targets = {
+        row: 'walk:login/2~r3',
+        message: 'walk:login/3~m4',
+        note: 'walk:login/3~n1',
+        participant: 'walk:login/3/P',
+        entity: 'walk:login/4/Delivery%20Address',
+      };
+      const anchors = [];
+      for (const [body, target] of Object.entries(targets))
+        anchors.push(await comment(body, target));
+      expect(anchors).toEqual([
+        {
+          version: 1,
+          target: targets.row,
+          snapshot: 'Counter went down\t409',
+        },
+        {
+          version: 1,
+          target: targets.message,
+          snapshot: 'login page → API: signature',
+        },
+        { version: 1, target: targets.note, snapshot: 'only once' },
+        { version: 1, target: targets.participant, snapshot: 'login page' },
+        { version: 1, target: targets.entity, snapshot: 'Delivery Address' },
+      ]);
+
+      const expected = [
+        {
+          row: ['moved', 'walk:login/2~r4'],
+          message: ['moved', 'walk:login/3~m5'],
+          note: ['same', targets.note],
+          participant: ['same', targets.participant],
+          entity: ['moved', 'walk:login/5/Delivery%20Address'],
+        },
+        {
+          row: ['changed', 'walk:login/2~r4'],
+          message: ['moved', 'walk:login/3~m5'],
+          note: ['same', targets.note],
+          participant: ['moved', 'walk:login/3/Page'],
+          entity: ['same', targets.entity],
+        },
+      ];
+      expect(await placements(app, [2, 3])).toEqual(expected);
+
+      // Stored indexes of version 4: the server rebuilds them before it places anything.
+      const layout = dataLayout(app.dataDir);
+      for (const n of [1, 2, 3])
+        await writeFile(
+          layout.index(ID, n),
+          JSON.stringify({ indexVersion: 4, files: [], targets: [] }),
+        );
+      const again = await app.restart();
+      expect(await placements(again, [2, 3])).toEqual(expected);
+    });
+
+    it('refuses a row and a message that are not there with 422', async () => {
+      const app = await backend.start();
+      await publishAll(app, [V1]);
+      for (const [target, reason] of [
+        ['walk:login/2~r9', /has 3 rows/],
+        ['walk:login/3~m9', /has 4 messages/],
+        ['walk:login/2~m1', /not a sequence diagram/],
+      ] as const) {
+        const answer = await app.request('POST', COMMENTS, {
+          body: { version: 1, target, body: 'x' },
+        });
+        expect(answer.status).toBe(422);
+        expect(answer.body.code).toBe('unresolved-reference');
+        expect(JSON.stringify(answer.body)).toMatch(reason);
+      }
+    });
+  });
+
+  describe('a log written before rows and the parts of diagrams were places', () => {
+    const V1 = `# Guard
+
+## Guard
+
+- checks the key
+- reads the clock
+- answers the caller
+
+\`\`\`mermaid
+flowchart LR
+  api[The API] --> store[The store]
+  api --> gone[Old cache]
+\`\`\`
+
+\`\`\`mermaid
+classDiagram
+  Guard --> Clock
+\`\`\`
+
+| Case | Answer |
+| ---- | ------ |
+| gone | 410    |
+
+\`\`\`mermaid
+sequenceDiagram
+  P->>api: name
+\`\`\`
+`;
+    // An item above, a reworded one, a paragraph above the diagrams, a box with other words and one that is gone.
+    const V2 = V1.replace('- checks the key', '- is new\n- checks the key')
+      .replace('- reads the clock', '- reads the clock twice')
+      .replace('```mermaid\nflowchart', 'As drawn:\n\n```mermaid\nflowchart')
+      .replace('[The store]', '[The disk]')
+      .replace('  api --> gone[Old cache]\n', '');
+    const V3 = V2.replace('- is new\n', '').replace('As drawn:\n\n', '');
+    /** The lines as version 0.7.0 wrote them: each comment's target and snapshot. */
+    const COMMENTED: readonly (readonly [string, string, string])[] = [
+      ['item', 'walk:guard/1~1', 'checks the key'],
+      ['reworded item', 'walk:guard/1~2', 'reads the clock'],
+      ['box', 'walk:guard/2/api', 'The API'],
+      ['reworded box', 'walk:guard/2/store', 'The store'],
+      ['deleted box', 'walk:guard/2/gone', 'Old cache'],
+      ['class', 'walk:guard/3/Clock', 'Clock'],
+      ['whole table', 'walk:guard/4', 'Case\tAnswer\ngone\t410'],
+      ['whole diagram', 'walk:guard/5', 'sequenceDiagram\n  P->>api: name'],
+    ];
+
+    it('gives every comment the place it had', async () => {
+      const app = await backend.start();
+      await publishAll(app, [V1, V2, V3]);
+      const layout = dataLayout(app.dataDir);
+      await appendFile(
+        layout.log(ID),
+        COMMENTED.map(
+          ([body, target, snapshot], i) =>
+            `${JSON.stringify({
+              id: `e_old${i}`,
+              at: '2026-12-14T10:00:00.000Z',
+              author: { name: 'Owner', kind: 'person' },
+              type: 'comment',
+              comment: `c_abcdefgh${i + 2}`,
+              anchor: { version: 1, target, snapshot },
+              body,
+              draft: false,
+            })}\n`,
+        ).join(''),
+      );
+      const again = await app.restart();
+      // The same answers as the server of version 0.7.0 gives for these bundles and this log.
+      expect(await placements(again, [1, 2, 3])).toEqual([
+        Object.fromEntries(
+          COMMENTED.map(([body, target]) => [body, ['same', target]]),
+        ),
+        {
+          item: ['moved', 'walk:guard/1~2'],
+          'reworded item': ['changed', 'walk:guard/1~3'],
+          box: ['moved', 'walk:guard/3/api'],
+          'reworded box': ['changed', 'walk:guard/3/store'],
+          'deleted box': ['outdated', undefined],
+          class: ['moved', 'walk:guard/4/Clock'],
+          'whole table': ['moved', 'walk:guard/5'],
+          'whole diagram': ['moved', 'walk:guard/6'],
+        },
+        {
+          item: ['same', 'walk:guard/1~1'],
+          'reworded item': ['changed', 'walk:guard/1~2'],
+          box: ['same', 'walk:guard/2/api'],
+          'reworded box': ['changed', 'walk:guard/2/store'],
+          'deleted box': ['outdated', undefined],
+          class: ['same', 'walk:guard/3/Clock'],
+          'whole table': ['same', 'walk:guard/4'],
+          'whole diagram': ['same', 'walk:guard/5'],
+        },
+      ]);
     });
   });
 });

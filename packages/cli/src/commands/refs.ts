@@ -26,11 +26,19 @@ export interface RefsOptions {
   /** Also the runs of deleted lines. */
   readonly old?: boolean;
   readonly json?: boolean;
-  /** Also the list items (add-list-items-and-quick-decisions D10): there can be many. */
+  /** Also the list items, table rows, messages and notes ({@link ITEM_KINDS}): there can be many. */
   readonly items?: boolean;
   /** With `code` and `file`: only the lines that contain this text (add-plan-phase D5). */
   readonly match?: string;
 }
+
+/** The kinds listed only with `--items` (add-list-items-and-quick-decisions D10, add-rows-and-diagram-parts D11). */
+const ITEM_KINDS: readonly Target['kind'][] = [
+  'item',
+  'row',
+  'message',
+  'note',
+];
 
 /** A target as `refs` prints it. */
 export interface RefLine {
@@ -86,7 +94,7 @@ export const targetsWithText = ({
     return read.ok ? read.value : { ...location, text: '' };
   });
 
-/** The targets `refs` lists (D6): by kind and file, runs of deleted lines only with `old`, list items only with `items`. */
+/** The targets `refs` lists (D6): by kind and file, runs of deleted lines only with `old`, list items, rows, messages and notes only with `items`. */
 export const selectTargets = (
   targets: readonly Target[],
   kind: RefKind | undefined,
@@ -101,7 +109,7 @@ export const selectTargets = (
         options.old === true ||
         !(t.kind === 'diff-lines' && t.lines?.side === 'old'),
     )
-    .filter((t) => options.items === true || t.kind !== 'item')
+    .filter((t) => options.items === true || !ITEM_KINDS.includes(t.kind))
     .map((t) => ({
       ref: t.ref,
       kind: t.kind,

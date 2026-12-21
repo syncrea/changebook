@@ -82,12 +82,12 @@ The owner approved the plan: all five other kinds of boxes come now (1.5, 3.3), 
 
 ## 4. CLI and API (parallel)
 
-- [ ] 4.1 `packages/cli/src/lib/places.ts`: the places of D11. Verify: `places.spec.ts` for a row, a message with and without
+- [x] 4.1 `packages/cli/src/lib/places.ts`: the places of D11. Verify: `places.spec.ts` for a row, a message with and without
       words, a note, a participant and an entity, `moved from` and `outdated`.
-- [ ] 4.2 `packages/cli/src/commands/refs.ts`: rows, messages and notes only with `--items`; the help text of the flag. Verify:
+- [x] 4.2 `packages/cli/src/commands/refs.ts`: rows, messages and notes only with `--items`; the help text of the flag. Verify:
       the scenario "Rows and messages".
-- [ ] 4.3 `npx nx build cli` (the committed `plugin/bin/changebook`).
-- [ ] 4.4 `apps/api`, specs only: a stored index of version 4 is rebuilt; a comment on `~r3`, `~m4` and an encoded entity is
+- [x] 4.3 `npx nx build cli` (the committed `plugin/bin/changebook`).
+- [x] 4.4 `apps/api`, specs only: a stored index of version 4 is rebuilt; a comment on `~r3`, `~m4` and an encoded entity is
       stored with the right snapshot; it is placed over three versions; an old log with comments on items and boxes gives
       the same places as before.
 
