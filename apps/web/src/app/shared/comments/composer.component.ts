@@ -188,7 +188,7 @@ export class ComposerComponent {
   } | null>(null);
 
   readonly floatingClass =
-    'block w-95 max-w-[calc(100vw-24px)] rounded-card border border-hairline bg-paper shadow-pop motion-safe:animate-pop max-phone:w-auto max-phone:max-w-none';
+    'block w-95 max-w-[calc(100vw-24px)] rounded-card border border-hairline bg-paper shadow-pop motion-safe:animate-pop max-phone:w-full max-phone:max-w-none';
   readonly dockedClass =
     'block w-full rounded-card border border-hairline bg-paper motion-safe:animate-rise';
 

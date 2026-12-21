@@ -65,7 +65,8 @@ export interface PickerHost {
  * composer (links do not navigate; Alt-click does), pressing on a diff line and dragging over others or
  * Shift-clicking picks a range on the side of the first line, ↑/↓ move between lines and Shift+↑/↓ extend the range,
  * Enter opens the composer, and a selection inside one target becomes a quote (across two, a hint). Outside
- * comment mode a selection inside a target offers the floating Comment button.
+ * comment mode a selection inside a target offers the floating Comment button. A finger only taps: it scrolls the
+ * page, so touching neither outlines a target nor starts a range, and the tap's click opens the composer.
  */
 export class TargetPicker {
   /** The label of the target under the pointer or focus. */
@@ -99,6 +100,7 @@ export class TargetPicker {
   }
 
   over(event: PointerEvent): void {
+    if (event.pointerType === 'touch') return;
     if (!this.host.on() || this.#run?.moved === true) return;
     this.hover(pageTarget(event.target));
   }
@@ -132,6 +134,7 @@ export class TargetPicker {
   }
 
   down(event: PointerEvent): void {
+    if (event.pointerType === 'touch') return;
     if (!this.host.on() || event.button !== 0) return;
     const target = pageTarget(event.target);
     if (target === null || lineTargetOf(refOf(target)) === undefined) return;
@@ -168,6 +171,12 @@ export class TargetPicker {
     this.#swallowClick = true;
     this.#lastLine = run.range;
     this.host.open(run.range, run.last);
+  }
+
+  /** The browser took the pointer over (a pen that scrolls): the drag is off, and nothing opens. */
+  cancel(): void {
+    if (this.#run?.moved === true) this.clearPicked();
+    this.#run = null;
   }
 
   selected(event: MouseEvent): void {

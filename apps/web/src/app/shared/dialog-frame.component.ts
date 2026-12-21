@@ -15,7 +15,7 @@ import { Component, input } from '@angular/core';
   selector: 'app-dialog-frame',
   host: {
     class:
-      'block max-w-full rounded-sheet bg-paper p-6 text-ui text-charcoal shadow-pop motion-safe:animate-pop max-phone:p-5',
+      'block max-h-[calc(100dvh-var(--keyboard,0px)-24px)] max-w-full overflow-y-auto rounded-sheet bg-paper p-6 text-ui text-charcoal shadow-pop motion-safe:animate-pop max-phone:p-5',
     '[style.width.px]': 'width()',
     role: 'document',
   },

@@ -134,6 +134,37 @@ describe('comment mode', () => {
     expect(pin?.className).toContain('border-dashed');
   });
 
+  it('leaves the page alone while a finger scrolls it; a tap opens the composer', async () => {
+    const { target, composer, mode, settle } = await setUp();
+    mode.set(true);
+    await settle();
+    const touch = (type: string, ref: string): void => {
+      target(ref).dispatchEvent(
+        new PointerEvent(type, {
+          bubbles: true,
+          button: 0,
+          buttons: 1,
+          pointerType: 'touch',
+        }),
+      );
+    };
+    const line = 'patch:src/greet.ts#L1';
+    touch('pointerover', line);
+    touch('pointerdown', line);
+    touch('pointermove', 'patch:src/greet.ts#L2');
+    touch('pointercancel', 'patch:src/greet.ts#L2');
+    await settle();
+    expect(
+      document.querySelector('[data-cb-hover], [data-cb-picked]'),
+    ).toBeNull();
+    expect(composer()).toBeNull();
+    touch('pointerdown', line);
+    touch('pointerup', line);
+    target(line).click();
+    await settle();
+    expect(composer()?.textContent).toContain('Line 1 · greet.ts');
+  });
+
   it('docks an open thread under its diff line, and its pin hides and shows it', async () => {
     const { root, target, settle } = await setUp();
     await settle();

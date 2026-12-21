@@ -47,7 +47,7 @@ import { Toasts } from '../toasts';
 import { ComposerComponent, type ComposerCancel } from './composer.component';
 import { composerDecision } from './decision-control.component';
 import { DecisionSlots, injectDecide } from './decision-slots';
-import { besideTarget, isPhone } from './overlay-position';
+import { besideTarget, isPhone, keepInView } from './overlay-position';
 import { composerDockOf, LABEL_ATTR, refOf, UI_ATTR } from './dom';
 import { targetLabel } from './labels';
 import { pinTargetOf } from './lines';
@@ -152,7 +152,7 @@ interface ComposerHost {
     <ng-template #popoverTemplate>
       @if (popover(); as p) {
         <app-thread-stack
-          class="max-h-[70dvh] overflow-auto p-px"
+          class="max-h-[min(70dvh,calc(100dvh-var(--keyboard,0px)-24px))] overflow-auto p-px"
           [threads]="p.threads"
           [bundleId]="change.id() ?? ''"
           [where]="p.where"
@@ -269,6 +269,7 @@ export class CommentLayerComponent {
     listen('pointerdown', (e) => picker.down(e), true);
     listen('pointermove', (e) => picker.move(e));
     listen('pointerup', (e) => picker.up(e));
+    listen('pointercancel', () => picker.cancel());
     listen('mouseup', (e) => picker.selected(e));
     listen('click', (e) => picker.click(e), true);
     listen('keydown', (e) => picker.key(e));
@@ -278,6 +279,10 @@ export class CommentLayerComponent {
       const resized = (): void => this.#domTick.update((n) => n + 1);
       view.addEventListener('resize', resized);
       destroyRef.onDestroy(() => view.removeEventListener('resize', resized));
+      const visible = view.visualViewport;
+      const keep = (): void => keepInView(this.composing());
+      visible?.addEventListener('resize', keep);
+      destroyRef.onDestroy(() => visible?.removeEventListener('resize', keep));
     }
 
     // Targets come and go as tabs, the pane and diffs render: pins, docks and tabindex follow.

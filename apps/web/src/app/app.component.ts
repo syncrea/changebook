@@ -10,6 +10,7 @@ import {
 import { RouterOutlet } from '@angular/router';
 
 import { listenForImageButtons } from './shared/figure/figure';
+import { followKeyboard } from './shared/keyboard';
 import { ShortcutRegistry } from './shared/shortcuts';
 import { ToastStackComponent } from './shared/toast-stack.component';
 import { Toasts } from './shared/toasts';
@@ -33,9 +34,10 @@ export class AppComponent {
   readonly #injector = inject(Injector);
 
   constructor() {
-    inject(DestroyRef).onDestroy(
-      listenForImageButtons(inject(DOCUMENT), this.#injector),
-    );
+    const document = inject(DOCUMENT);
+    const destroyRef = inject(DestroyRef);
+    destroyRef.onDestroy(listenForImageButtons(document, this.#injector));
+    destroyRef.onDestroy(followKeyboard(document));
     this.#shortcuts.register([
       {
         key: '?',

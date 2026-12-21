@@ -50,7 +50,7 @@ const TAB_LABELS = {
       'sheet flex flex-col overflow-hidden ' +
       'wide:sticky wide:top-bar-5 wide:max-h-below-bar-10 ' +
       'max-wide:fixed max-wide:top-16 max-wide:right-4 max-wide:bottom-4 max-wide:z-30 max-wide:w-[min(var(--spacing-floating-pane),calc(100vw-120px))] max-wide:shadow-float ' +
-      'max-phone:inset-x-0 max-phone:top-auto max-phone:bottom-0 max-phone:h-[68dvh] max-phone:w-auto max-phone:rounded-b-none max-phone:rounded-t-bottom-sheet max-phone:shadow-lift max-phone:motion-safe:animate-sheet-up',
+      'max-phone:inset-x-0 max-phone:top-auto max-phone:bottom-(--keyboard,0px) max-phone:h-[min(68dvh,calc(100dvh-var(--keyboard,0px)-24px))] max-phone:w-auto max-phone:rounded-b-none max-phone:rounded-t-bottom-sheet max-phone:shadow-lift max-phone:motion-safe:animate-sheet-up',
     role: 'complementary',
     'data-cb-composer-area': '',
     '[attr.aria-label]': '"Reference " + reference()',

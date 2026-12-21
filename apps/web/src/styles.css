@@ -422,6 +422,26 @@
 }
 
 /*
+ * On-screen keyboards (`--keyboard`, shared/keyboard.ts) cover the bottom of the window: dialogs and what floats on
+ * phones share the part above. Unlayered and more specific than the CDK's own rule, which it adds at runtime. iPhones zoom into a field whose text is under
+ * 16px and push the rest of the page out of view, so fields are 16px wherever a finger is the pointer.
+ */
+.cdk-overlay-container .cdk-global-overlay-wrapper {
+  height: calc(100% - var(--keyboard, 0px));
+}
+/* Room to scroll the end of the page above the keyboard. */
+body {
+  padding-bottom: var(--keyboard, 0px);
+}
+@media (pointer: coarse) {
+  input,
+  textarea,
+  select {
+    font-size: 16px;
+  }
+}
+
+/*
  * The walkthrough's diagrams (add-web D5): Mermaid's SVG is styled from outside. Linked nodes underline their
  * label and take the ink outline on hover and focus; the node of the open reference takes the highlighter; a
  * place a back-link went to pulses (`.cb-pulse`, also on blocks and headings).

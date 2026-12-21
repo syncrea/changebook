@@ -271,7 +271,7 @@ Under the header, the **sticky bar** (48px, translucent ground with a backdrop b
 Spacing works in steps of 4 (4, 8, 12, 16, 20, 32, 48); the comment-mode ruling is a 16px square. The story sheet pads 48px at the sides; steps open with 40px above.
 
 - **Below 1280px**: two columns (rail and story up to 680px); the pane floats fixed over the story's right side, at most 560px wide.
-- **Below 760px**: one column. The rail hides; the story sheet goes edge to edge with square corners and 16px padding; the pane becomes a bottom sheet (68vh, 16px top corners, a grab handle, a scrim); Compare and More hide; the sticky bar is one 44px row (plus the top safe area) of the tabs, scrolling sideways and fading at the right, and Comment as an icon with its count, no title; the comment banner stretches across the bottom.
+- **Below 760px**: one column. The rail hides; the story sheet goes edge to edge with square corners and 16px padding; the pane becomes a bottom sheet (68vh, 16px top corners, a grab handle, a scrim); Compare and More hide; the sticky bar is one 44px row (plus the top safe area) of the tabs, scrolling sideways and fading at the right, and Comment as an icon with its count, no title; the comment banner stretches across the bottom. What sits at the bottom (the composer, a thread, a dialog, the bottom sheet) moves above the on-screen keyboard, and the place commented on scrolls into view above it. In comment mode a finger scrolls the page and only a tap picks a target; there is no hover outline. Text fields are 16px for touch, so iPhones do not zoom into them.
 
 Switching versions or opening the pane never reflows the story column.
 
