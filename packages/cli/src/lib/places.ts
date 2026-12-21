@@ -1,9 +1,14 @@
 import {
+  boxWord,
   locateReference,
+  NO_PARTS,
   parseTarget,
+  readTarget,
+  type Diagram,
   type VersionIndex,
   type LineRange,
   type Option,
+  type PartPath,
   type Reference,
   type Thread,
 } from '@changebook/format';
@@ -22,6 +27,16 @@ const BLOCK_WORDS: Readonly<Record<string, string>> = {
   code: 'code block',
   blockquote: 'quote',
   image: 'image',
+};
+
+/** A box of a diagram: a participant or an entity by the name it shows, every other box by its id. */
+const boxPlace = (id: string, diagram: Diagram | undefined): string => {
+  const word = boxWord(diagram?.type ?? '');
+  const name =
+    word === 'node'
+      ? id
+      : (diagram?.nodes.find((node) => node.id === id)?.label ?? id);
+  return `${word} ${name}`;
 };
 
 const walkPlace = (
@@ -43,7 +58,7 @@ const walkPlace = (
     reference.block === undefined
       ? ''
       : `, ${block === undefined ? 'block' : (BLOCK_WORDS[block.kind] ?? 'paragraph')} ${reference.block}`;
-  return `walkthrough step ${JSON.stringify(name)}${blockText}${reference.node === undefined ? '' : `, node ${reference.node}`}`;
+  return `walkthrough step ${JSON.stringify(name)}${blockText}${reference.node === undefined ? '' : `, ${boxPlace(reference.node, block?.diagram)}`}`;
 };
 
 /** A target's label, located in the served skeleton (lean-version-index D2): file targets are not stored in it. */
@@ -59,7 +74,10 @@ const labelOf = (
 /** A task number of `tasks.md` (`2.3`), as against a section's slug. */
 const TASK_NUMBER = /^\d+(\.\d+)*$/;
 
-/** The place of a target that holds list items, without its item path. */
+/** A reference that a list item's path or a part can follow. */
+type ItemReference = Extract<Reference, { kind: 'walk' | 'spec' | 'openspec' }>;
+
+/** The place of a target that holds list items, rows, messages or notes, without their path. */
 const parentPlace = (
   reference: Reference,
   target: string,
@@ -92,7 +110,7 @@ const parentPlace = (
  * `design "Open Questions", item 3`, `task 2.3, item 1`, `spec greeting / Scenario 'No name', step 2`.
  */
 const itemPlace = (
-  reference: Extract<Reference, { kind: 'walk' | 'spec' | 'openspec' }>,
+  reference: ItemReference,
   target: string,
   index: VersionIndex | undefined,
 ): string => {
@@ -104,6 +122,34 @@ const itemPlace = (
   return `${parentPlace(parent, target.slice(0, target.indexOf('~')), index)}, ${word} ${item.join('.')}`;
 };
 
+/** What a row, message or note is called, in brackets: a row's first cell, a message's ends and words, a note's words. */
+const partName = (
+  part: PartPath,
+  target: string,
+  index: VersionIndex | undefined,
+): string => {
+  if (index === undefined) return '';
+  const found = readTarget(index, NO_PARTS, target);
+  if (!found.ok) return '';
+  const { text } = found.value;
+  const name = part.kind === 'row' ? (text.split('\t')[0] ?? '').trim() : text;
+  if (name === '') return '';
+  return ` (${part.kind === 'message' ? name : JSON.stringify(name)})`;
+};
+
+/**
+ * The place of a table row, message or note (add-rows-and-diagram-parts D11): its parent's place, its number and its
+ * name, `design "Context", row 5 ("Counter")`, `… diagram 1, message 4 (login page → API: signature)`.
+ */
+const partPlace = (
+  reference: ItemReference & { readonly part: PartPath },
+  target: string,
+  index: VersionIndex | undefined,
+): string => {
+  const { part, ...parent } = reference;
+  return `${parentPlace(parent, target.slice(0, target.indexOf('~')), index)}, ${part.kind} ${part.n}${partName(part, target, index)}`;
+};
+
 /**
  * Where a comment target is, as an agent opens it (add-cli D10): `src/guard.ts:12-13`, `walkthrough step
  * "Then the passkey", paragraph 3`, `spec greeting / Requirement 'Greet by name'`, `design "Open Questions",
@@ -113,6 +159,8 @@ export const placeOf = (target: string, index?: VersionIndex): string => {
   const parsed = parseTarget(target);
   if (!parsed.ok) return target;
   const reference = parsed.value;
+  if ('part' in reference && reference.part !== undefined)
+    return partPlace({ ...reference, part: reference.part }, target, index);
   switch (reference.kind) {
     case 'bundle':
       return 'the change as a whole';
