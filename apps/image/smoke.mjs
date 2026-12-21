@@ -44,11 +44,17 @@ const check = (condition, message) => {
   if (!condition) throw new Error(message);
 };
 
-/** Fetches and throws unless the status is `expected`. */
+/**
+ * Fetches and throws unless the status is `expected`. Every request takes a new connection: the CLI's runs block this
+ * process for longer than the server keeps an idle one (72 s), and fetch would then reuse one that is already closed.
+ */
 const expectStatus = async (url, init, expected, what) => {
   let answer;
   try {
-    answer = await fetch(url, init);
+    answer = await fetch(url, {
+      ...init,
+      headers: { ...init.headers, connection: 'close' },
+    });
   } catch (error) {
     // fetch says only "fetch failed"; the cause names what happened (a reset, a refused connection, a timeout).
     const cause = error instanceof Error ? error.cause : undefined;
