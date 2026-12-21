@@ -15,7 +15,7 @@ type Block =
   | {
       readonly kind: 'markdown';
       readonly text: string;
-      /** Rendering with the section as target, its items numbered on after earlier runs (D6). */
+      /** Rendering with the section as target, its items and table rows numbered on after earlier runs (D6). */
       readonly options: MarkdownOptions;
     }
   | {
@@ -211,8 +211,8 @@ export class DocSectionComponent {
   });
 
   /**
-   * The runs of the body. Markdown runs render with the section as their target; their top-level items count on
-   * through the section (a `tasks.md` section is cut into runs around its task rows, D6). What is nested under a
+   * The runs of the body. Markdown runs render with the section as their target; their top-level items and
+   * their table rows count on through the section (a `tasks.md` section is cut into runs around its tasks, D6). What is nested under a
    * task renders with the task as its target.
    */
   readonly blocks = computed<readonly Block[]>(() => {
@@ -226,14 +226,19 @@ export class DocSectionComponent {
         blocks.push({
           kind: 'markdown',
           text: part.text,
-          options: { ...options, target: section.ref, itemOffset },
+          options: {
+            ...options,
+            target: section.ref,
+            itemOffset,
+            ...part.rows,
+          },
         });
         itemOffset += listItems(part.text).items.length;
         continue;
       }
       const task = {
         ...part.task,
-        options: { ...options, target: part.task.ref },
+        options: { ...options, target: part.task.ref, ...part.task.rows },
       };
       if (last?.kind === 'tasks')
         blocks[blocks.length - 1] = {

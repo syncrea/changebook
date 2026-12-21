@@ -1,10 +1,13 @@
-import type {
-  DeltaOperation,
-  DeltaSpec,
-  OpenSpecChange,
-  OpenSpecDoc,
-  Requirement,
-  Scenario,
+import {
+  tableRows,
+  taskRows,
+  type DeltaOperation,
+  type DeltaSpec,
+  type OpenSpecChange,
+  type OpenSpecDoc,
+  type Requirement,
+  type Scenario,
+  type TableRow,
 } from '@changebook/format';
 
 /**
@@ -13,9 +16,23 @@ import type {
  * canonical reference of its target, the `data-cb-target` of comment mode (D9).
  */
 
+/**
+ * How the table rows of a piece of Markdown are numbered as targets (options of `renderMarkdown`): on from
+ * `rowOffset`, up to `rowCount`, the rows the format counts for the target (0: none can be a target).
+ */
+export interface RowMarks {
+  readonly rowOffset: number;
+  readonly rowCount: number;
+}
+
 /** A run of a section's body: Markdown, or a task of `tasks.md`. */
 export type BodyPart =
-  | { readonly kind: 'markdown'; readonly text: string }
+  | {
+      readonly kind: 'markdown';
+      readonly text: string;
+      /** Only when it holds table rows. */
+      readonly rows?: RowMarks;
+    }
   | { readonly kind: 'task'; readonly task: TaskView };
 
 /** A task with its number and its whole text (continuation lines included). */
@@ -26,6 +43,8 @@ export interface TaskView {
   readonly done: boolean;
   /** What is nested under the task (its own list items, an option list), as Markdown; empty when nothing. */
   readonly nested: string;
+  /** The table rows of {@link nested}, when it has any. */
+  readonly rows?: RowMarks;
 }
 
 /** A heading of a document and the text under it up to the next heading of any depth. */
@@ -59,6 +78,8 @@ export interface ScenarioView {
   readonly steps: readonly ScenarioStep[];
   /** What the scenario says besides its steps, as Markdown. */
   readonly rest: string;
+  /** The table rows of {@link rest}, when it has any. */
+  readonly rows?: RowMarks;
 }
 
 export interface RequirementView {
@@ -67,6 +88,8 @@ export interface RequirementView {
   readonly operation: DeltaOperation;
   /** The requirement's text under its heading, before the scenarios, as Markdown. */
   readonly body: string;
+  /** The table rows of {@link body}, when it has any. */
+  readonly bodyRows?: RowMarks;
   readonly scenarios: readonly ScenarioView[];
 }
 
@@ -97,6 +120,18 @@ const linesOf = (lines: readonly string[], from: number, to: number): string =>
 const continues = (line: string): boolean =>
   /^\s+\S/.test(line) && !LIST_ITEM.test(line) && !HEADING.test(line);
 
+const TABLE_DELIMITER = /^\s*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?\s*$/;
+
+/** Does a table start at line `at` (a header row, a delimiter row under it)? It ends the words above it. */
+const startsTable = (lines: readonly string[], at: number): boolean => {
+  const under = lines[at + 1] ?? '';
+  return (
+    (lines[at] ?? '').includes('|') &&
+    under.includes('|') &&
+    TABLE_DELIMITER.test(under)
+  );
+};
+
 /** Is line `at` nested under the task above it: indented, or blank with indented text after it? */
 const nestedUnder = (lines: readonly string[], at: number): boolean => {
   const line = lines[at] ?? '';
@@ -118,6 +153,54 @@ const dedent = (lines: readonly string[]): string => {
     .trimEnd();
 };
 
+/**
+ * How the rows of a target's `texts` (its Markdown as the web cuts it, in order) are numbered: by the format's own
+ * `rows` of that target. The texts must show those very rows, else none is marked: a comment never lands on another
+ * row. Rows after the target's own (under a deeper heading) stay plain. `before`: rows that are in none of the texts.
+ */
+const rowMarks = (
+  texts: readonly string[],
+  rows: readonly TableRow[],
+  before = 0,
+): readonly (RowMarks | undefined)[] => {
+  const found = texts.map((text) => tableRows(text));
+  const own = found.flat();
+  const agree = rows.slice(before).every((row, i) => row.text === own[i]?.text);
+  let rowOffset = before;
+  return found.map((part) => {
+    if (part.length === 0) return undefined;
+    const marks = { rowOffset, rowCount: agree ? rows.length : 0 };
+    rowOffset += part.length;
+    return marks;
+  });
+};
+
+const withRows = (marks: RowMarks | undefined): { readonly rows?: RowMarks } =>
+  marks === undefined ? {} : { rows: marks };
+
+/** What the format counts in a body: its own table rows and those of each task (`tasks.md` only). */
+interface BodyRows {
+  readonly own: readonly TableRow[];
+  readonly tasks?: ReadonlyMap<string, readonly TableRow[]>;
+}
+
+/** Numbers the table rows of a body's parts. */
+const markParts = (
+  parts: readonly BodyPart[],
+  { own, tasks }: BodyRows,
+): readonly BodyPart[] => {
+  const marks = rowMarks(
+    parts.map((part) => (part.kind === 'markdown' ? part.text : '')),
+    own,
+  );
+  return parts.map((part, at): BodyPart => {
+    if (part.kind === 'markdown') return { ...part, ...withRows(marks[at]) };
+    const { task } = part;
+    const [under] = rowMarks([task.nested], tasks?.get(task.number) ?? []);
+    return { kind: 'task', task: { ...task, ...withRows(under) } };
+  });
+};
+
 /** A body split into Markdown and, in `tasks.md`, task rows. */
 const partsOf = (body: string, tasks: boolean): readonly BodyPart[] => {
   const parts: BodyPart[] = [];
@@ -137,7 +220,11 @@ const partsOf = (body: string, tasks: boolean): readonly BodyPart[] => {
     }
     flush();
     const words = [(task[3] ?? '').trim()];
-    while (at + 1 < lines.length && continues(lines[at + 1] ?? ''))
+    while (
+      at + 1 < lines.length &&
+      continues(lines[at + 1] ?? '') &&
+      !startsTable(lines, at + 1)
+    )
       words.push((lines[++at] ?? '').trim());
     const nested: string[] = [];
     while (at + 1 < lines.length && nestedUnder(lines, at + 1))
@@ -164,6 +251,22 @@ export const docView = (doc: OpenSpecDoc): DocView => {
   const docRef = `openspec:${doc.name}`;
   const tasks = doc.name === 'tasks';
   const sections: SectionView[] = [];
+  // Of two tasks with one number the first is the target, as in the format.
+  const underTasks = tasks
+    ? new Map(
+        [...taskRows(doc.source)]
+          .reverse()
+          .map((task) => [task.number, task.rows] as const),
+      )
+    : undefined;
+  const bodyParts = (
+    body: string,
+    own: readonly TableRow[],
+  ): readonly BodyPart[] =>
+    markParts(partsOf(body, tasks), {
+      own,
+      ...(underTasks === undefined ? {} : { tasks: underTasks }),
+    });
   const first = doc.sections[0]?.line ?? lines.length + 1;
   const preamble = linesOf(lines, 1, first);
   if (preamble.trim() !== '')
@@ -172,7 +275,7 @@ export const docView = (doc: OpenSpecDoc): DocView => {
       heading: '',
       depth: 0,
       anchor: '',
-      parts: partsOf(preamble, tasks),
+      parts: bodyParts(preamble, doc.rows),
     });
   doc.sections.forEach((section, at) => {
     const anchor = section.shortAnchor ?? section.slug;
@@ -182,7 +285,7 @@ export const docView = (doc: OpenSpecDoc): DocView => {
       heading: plainHeading(section.heading),
       depth: section.depth,
       anchor,
-      parts: partsOf(linesOf(lines, section.line + 1, end), tasks),
+      parts: bodyParts(linesOf(lines, section.line + 1, end), section.rows),
     });
   });
   return { ref: docRef, name: doc.name, sections };
@@ -236,20 +339,51 @@ const endAfter = (
   return lines.length + 1;
 };
 
-/** A scenario's steps (`- **WHEN** …`, continuation lines joined) and the rest of its text. */
+/**
+ * A scenario's steps (`- **WHEN** …`, continuation lines joined) and the rest of its text. What is nested under a
+ * step (a table, a list) goes to the rest without its indentation, set apart from what follows, so that a table
+ * keeps its own rows.
+ */
 export const scenarioSteps = (
   body: string,
 ): { readonly steps: readonly ScenarioStep[]; readonly rest: string } => {
   const steps: { word: string; text: string }[] = [];
   const rest: string[] = [];
-  for (const line of body.split('\n')) {
+  const lines = body.split('\n');
+  /** Directly after a step's words; under a step, with nothing but nested text since. */
+  let joins = false;
+  let under = false;
+  for (let at = 0; at < lines.length; at++) {
+    const line = lines[at] ?? '';
     const step = STEP.exec(line);
     const last = steps.at(-1);
-    if (step !== null)
+    if (step !== null) {
       steps.push({ word: step[1] ?? '', text: (step[2] ?? '').trim() });
-    else if (last !== undefined && rest.length === 0 && continues(line))
+      rest.push('');
+      joins = true;
+      under = true;
+    } else if (
+      joins &&
+      last !== undefined &&
+      continues(line) &&
+      !startsTable(lines, at)
+    )
       last.text = `${last.text} ${line.trim()}`;
-    else rest.push(line);
+    else if (under && nestedUnder(lines, at)) {
+      joins = false;
+      const nested = [line];
+      while (
+        at + 1 < lines.length &&
+        nestedUnder(lines, at + 1) &&
+        !STEP.test(lines[at + 1] ?? '')
+      )
+        nested.push(lines[++at] ?? '');
+      rest.push(dedent(nested), '');
+    } else {
+      joins = false;
+      under &&= line.trim() === '';
+      rest.push(line);
+    }
   }
   return { steps, rest: rest.join('\n').trim() };
 };
@@ -260,17 +394,28 @@ const scenarioView = (
   requirement: Requirement,
   scenario: Scenario,
   end: number,
-): ScenarioView => ({
-  ref: `spec:${capability}#${requirement.slug}/${scenario.slug}`,
-  name: scenario.name,
-  ...scenarioSteps(
+): ScenarioView => {
+  const { steps, rest } = scenarioSteps(
     linesOf(
       lines,
       scenario.line + 1,
       Math.min(end, endAfter(lines, scenario.line, 4)),
     ),
-  ),
-});
+  );
+  const shown = tableRows(rest).length;
+  const [marks] = rowMarks(
+    [rest],
+    scenario.rows,
+    Math.max(0, scenario.rows.length - shown),
+  );
+  return {
+    ref: `spec:${capability}#${requirement.slug}/${scenario.slug}`,
+    name: scenario.name,
+    steps,
+    rest,
+    ...withRows(marks),
+  };
+};
 
 /** A delta spec's requirements with their text and scenarios. */
 export const capabilityView = (spec: DeltaSpec): CapabilityView => {
@@ -281,11 +426,14 @@ export const capabilityView = (spec: DeltaSpec): CapabilityView => {
     requirements: spec.requirements.map((requirement): RequirementView => {
       const end = endAfter(lines, requirement.line, 3);
       const bodyEnd = requirement.scenarios[0]?.line ?? end;
+      const body = linesOf(lines, requirement.line + 1, bodyEnd);
+      const [bodyRows] = rowMarks([body], requirement.rows);
       return {
         ref: `spec:${spec.capability}#${requirement.slug}`,
         name: requirement.name,
         operation: requirement.operation,
-        body: linesOf(lines, requirement.line + 1, bodyEnd),
+        body,
+        ...(bodyRows === undefined ? {} : { bodyRows }),
         scenarios: requirement.scenarios.map((scenario) =>
           scenarioView(lines, spec.capability, requirement, scenario, end),
         ),
