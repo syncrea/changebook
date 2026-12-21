@@ -19,7 +19,7 @@ worktrees; their files do not overlap. Group 6 checks it all together.
 Neighbour: the branch `changed-steps` touches `walk-view.ts`, `walkthrough-tab.component.ts`, `packages/format/src/index.ts`
 and `DESIGN.md`. Nothing here depends on it. No new dependency.
 
-The answers to the open questions change 1.5 and 3.3 (the other kinds of boxes) and, if frames come along, 1.1, 1.4 and 3.2.
+The owner approved the plan: all five other kinds of boxes come now (1.5, 3.3), frames stay out.
 
 ## 1. Format: the contract (groundwork; `packages/format`)
 

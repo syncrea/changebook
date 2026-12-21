@@ -281,7 +281,7 @@ skill's diagram table gets a column "Can be commented on", and one sentence says
   numbers in the SVG have gaps, so "the second arrow from a to b" is not certain. (c) The curves are thin and cross each
   other: hard to hit, above all with a finger. Sequence messages have none of these three problems. A comment on the box
   the arrow leaves is close enough. It becomes a backlog entry.
-- **Frames** (`alt`, `loop`, `opt`) of sequence diagrams: see the open question.
+- **Frames** (`alt`, `loop`, `opt`) of sequence diagrams: a comment on the whole diagram quotes their words (Open Questions).
 - **Every kind without a dependable name in the SVG**: `gantt`, `mindmap`, `timeline`, `journey`, `pie`,
   `quadrantChart`, `gitGraph` and the rest.
 
@@ -299,13 +299,7 @@ skill's diagram table gets a column "Can be commented on", and one sentence says
 
 ## Open Questions
 
-- Should the frames of a sequence diagram (`alt`, `loop`, `opt`) be places too, with their label as the spot to click? They
-  can be found (they are drawn in the order in which they end). I'd leave them out: a frame has only a condition, and
-  a comment on the whole diagram can quote its words ("every minute"). They can be added later without moving anything.
-  - (\*) No, leave them out
-  - ( ) Yes, add them now
-- Which boxes besides participants and entities should come now? C4, architecture, requirement, kanban and block diagrams
-  have a dependable name in the SVG, and each costs one small reader and one line in the fixture. I'd take them now,
-  because the work is the same as for ER diagrams and the list is then done.
-  - (\*) All five now
-  - ( ) Only ER diagrams, the five into the backlog
+- Decided by the owner (plan review 1): the frames of a sequence diagram (`alt`, `loop`, `opt`) are no places. A comment on
+  the whole diagram can quote their words, and they can be added later without moving anything.
+- Decided by the owner (plan review 1): the boxes of C4, architecture, requirement, kanban and block diagrams come now,
+  together with ER entities.
