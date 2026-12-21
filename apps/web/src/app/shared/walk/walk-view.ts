@@ -6,6 +6,8 @@ import {
   type Diagram,
   type Option,
   type Step,
+  type StepNews,
+  type StepsSince,
   type Walkthrough,
 } from '@changebook/format';
 import type { Thread } from '@changebook/format/contract';
@@ -147,6 +149,33 @@ export const stepThreadsOf = (
     else if (!marks.has(step)) marks.set(step, 'resolved');
   }
   return marks;
+};
+
+/** What a step's mark says, after its heading and in the rail's label; a step with nothing new has none. */
+export const NEWS_WORDS: Readonly<Record<StepNews, string | null>> = {
+  new: 'New',
+  changed: 'Changed',
+  code: 'Code changed',
+  same: null,
+};
+
+/** "2 steps changed, 1 new, 1 removed": what a reader of the earlier version has to look at again. */
+export const newsLine = (since: StepsSince): string => {
+  const steps = [...since.steps].filter(([slug]) => slug !== INTRO_STEP);
+  const count = (...of: readonly StepNews[]): number =>
+    steps.filter(([, news]) => of.includes(news)).length;
+  const changed = count('changed', 'code');
+  const parts = [
+    ...(['changed', 'code'].includes(since.steps.get(INTRO_STEP) ?? 'same')
+      ? ['the intro changed']
+      : []),
+    ...(changed > 0
+      ? [`${changed} ${changed === 1 ? 'step' : 'steps'} changed`]
+      : []),
+    ...(count('new') > 0 ? [`${count('new')} new`] : []),
+    ...(since.removed.length > 0 ? [`${since.removed.length} removed`] : []),
+  ];
+  return parts.length === 0 ? 'no step changed' : parts.join(', ');
 };
 
 /**

@@ -6,20 +6,6 @@ file. Newest ideas at the end of their section; reorder freely.
 
 ## Next
 
-### The walkthrough shows which steps changed since the last version
-
-From version 2 on, the owner wants to review what is new without reading everything again. Steps that are new or changed
-stand out; the numbers of unchanged steps are dimmed, in the rail and at the headings (the rail is hidden on phones).
-The text itself is never dimmed: a reader may still find something they missed the first time.
-
-`compareVersions` already gives each step a status (`added`, `changed`, `unchanged`, `removed`), matched by slug, but
-only as part of the full comparison with every file's diff; this needs a light answer with the steps alone. Decided:
-the comparison is with the last version the owner reviewed, not the one before, so nothing hides when an agent publishes
-twice between two reviews. To settle:
-
-- A step whose only difference is shifted line numbers in its links should not count as changed.
-- A step with the same words whose linked code changed probably should count.
-
 ### Comments on table rows and on every kind of diagram
 
 - **Tables**: a comment goes on the whole table only. Every row should be a place of its own, as list items are. Rows
