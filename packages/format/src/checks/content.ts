@@ -144,6 +144,42 @@ const stepHasReference = (step: Step, index: VersionIndex): boolean =>
         use.place.startsWith(`walk:${step.slug}/`)),
   );
 
+const INTERFACE_FILE =
+  /\.(?:css|scss|sass|less|html|vue|svelte|astro|tsx|jsx|component\.ts|xaml|xib|storyboard)$/i;
+const INTERFACE_TEST = /\.(?:spec|test)\.[jt]sx$/i;
+
+/** Whether a path looks like a part of a user interface (a stylesheet, a template, a component), by its name. */
+const isInterfaceFile = (path: string): boolean =>
+  INTERFACE_FILE.test(path) && !INTERFACE_TEST.test(path);
+
+/**
+ * Warns when a change looks visual and its story shows no picture: a build that touches interface files, or a plan
+ * that points at some as the code it will change.
+ */
+const checkPictures = (
+  walkthrough: Walkthrough,
+  index: VersionIndex,
+): readonly Finding[] => {
+  if (walkthrough.links.some((link) => link.destination.startsWith('asset:')))
+    return [];
+  const plan = index.bundle !== undefined && phaseOf(index.bundle) === 'plan';
+  const paths = [
+    ...index.files.map((file) => file.path),
+    ...(plan ? index.context : []),
+  ].filter(isInterfaceFile);
+  const [first] = paths;
+  if (first === undefined) return [];
+  const which =
+    paths.length === 1 ? first : `${first} and ${paths.length - 1} more`;
+  return [
+    warning(
+      'no-picture',
+      `the change looks visual (${which}) and the walkthrough shows no picture: add ${plan ? 'mockups of the planned design' : 'screenshots of the result'} under assets/`,
+      { file: WALK, details: { paths } },
+    ),
+  ];
+};
+
 /** Checks the walkthrough's shape, its blocks and diagrams, and the story warnings (bundle-checks). */
 export const checkWalkthrough = (
   walkthrough: Walkthrough,
@@ -208,6 +244,7 @@ export const checkWalkthrough = (
     findings.push(
       warning('no-diagram', 'the walkthrough has no diagram', { file: WALK }),
     );
+  findings.push(...checkPictures(walkthrough, index));
   for (const link of walkthrough.links) {
     const found = checkLink(link, WALK);
     if (found !== undefined) findings.push(found);

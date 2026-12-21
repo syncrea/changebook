@@ -94,7 +94,7 @@ Which to use:
 - **`spec:` / `openspec:`** for the requirement or decision a step fulfils, once per step where it fits.
 - **`walk:`** to point back ("the guard from [the first step](walk:first-the-guard-checks-it)"). Step slugs are the
   heading in lowercase, every run of other characters a `-`; check them with `changebook refs walk`.
-- **`asset:`** for screenshots: put the image under the bundle's `assets/`. Raster only, no SVG.
+- **`asset:`** for mockups and screenshots: put the image under the bundle's `assets/`. Raster only, no SVG.
 
 ## Rules
 

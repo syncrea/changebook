@@ -59,7 +59,8 @@ in (a `plan.md`, a design doc). Neither a plan nor OpenSpec is required: without
    `bundle.json` (`phase: plan`), the patch, the OpenSpec documents and a walkthrough skeleton.
 2. **Write the summary and the plan walkthrough**: `summary` in `bundle.json` (one paragraph: what will change for
    whom, and why) and `walkthrough.md`: the problem; one step per decision, each with why and what it rejects; what
-   will change where, linked to the existing code with `code:`; the open questions at the end, each with options and
+   will change where, linked to the existing code with `code:`; the planned design in pictures when there is something
+   to see ("Pictures" below: made **before** you publish); the open questions at the end, each with options and
    a recommendation; "How it will be verified". Each as its own block, so the owner can comment on each. Rules and a
    model: [references/walkthrough.md](references/walkthrough.md#a-plan-walkthrough). `init` leaves the summary empty
    and puts a `<!-- … -->` reminder at the top of the skeleton on purpose: `check` reports `schema: summary` (an
@@ -68,7 +69,8 @@ in (a `plan.md`, a design doc). Neither a plan nor OpenSpec is required: without
    lines yourself.
 3. **Check**: `changebook check` until it shows no error. It copies the files your `code:` references name into the
    bundle (`files/context/`) and checks every Mermaid diagram. Treat warnings as prompts to improve the story:
-   `unreferenced-files` (a file the story never mentions), `no-diagram` (the reader gets no picture),
+   `unreferenced-files` (a file the story never mentions), `no-diagram` (a story without a diagram),
+   `no-picture` (it looks visual, and nothing shows it),
    `plan-touches-code` (code in a plan: commit it with the build). Do not silence a warning with a meaningless link.
 4. **Publish**: `changebook publish`. It prints `published <id> v<n>: <url>`; give the owner that URL (on their
    machine, `changebook open` opens it in their browser, logged in).
@@ -85,7 +87,8 @@ in (a `plan.md`, a design doc). Neither a plan nor OpenSpec is required: without
    `changebook add-openspec <change>` when the plan's documents changed.
 2. **Turn the walkthrough from what will happen into what happened.** Keep a step per decision and keep its heading,
    so the owner's threads stay at their place; say in the step where the build departed from the plan; turn "How it
-   will be verified" into "How it was verified"; settle the answered questions.
+   will be verified" into "How it was verified"; settle the answered questions. Replace the plan's mockups with
+   screenshots of the real thing.
 3. `changebook check`, then `changebook publish --note "<Built as planned, or the deviations; what else changed>"`.
 
 **3. Feedback rounds and merge.** Work through each review as in "Feedback" below and
@@ -114,6 +117,7 @@ and a finished change) and the diagram guide are in [references/walkthrough.md](
   the code with `click` lines (flowchart, class and state diagrams). A sequence diagram for a conversation between
   parts, a state diagram for a lifecycle, a flowchart for a flow or for the parts and how they connect. `check`
   parses each with Mermaid (`mermaid-syntax`).
+- **Pictures of everything visual**: mockups in a plan, real screenshots in a build (see "Pictures" below).
 - **References at the exact lines**: `patch:` for what changed, `code:` for unchanged code the reader needs (in a
   plan: the code it will change; `check` bundles those files),
   `spec:` and `openspec:` for the requirement or decision a step fulfils, `walk:` back to an earlier step. The link
@@ -124,7 +128,7 @@ and a finished change) and the diagram guide are in [references/walkthrough.md](
   under it, 2 to 6, so the owner picks one with a click; mark at most one `(*)` when you have a reason to prefer it,
   and give the reason in the question. Never to ask approval of the whole change. Details in
   [references/walkthrough.md](references/walkthrough.md#asking-the-owner-to-decide).
-- **End with how it was verified** (tests, a manual check, a screenshot as `asset:`, the preview's URL) and what is
+- **End with how it was verified** (tests, a manual check, the preview's URL) and what is
   left open; a plan ends with its open questions and "How it will be verified".
 
 The smallest complete build walkthrough (the repository's `examples/hello-bundle`; the same change as a plan is the
@@ -153,6 +157,30 @@ flowchart LR
 after `--name` gives `undefined`, so `greet` still says "Hello, world" (see
 [the decision](openspec:design#d1)).
 ````
+
+## Pictures
+
+A picture is what the owner reviews fastest and judges best. Whenever a change has something to see (a screen, a
+component, a style, an email, a chart, a document, a terminal's output), the changebook shows it, in whatever kind of
+project and with whatever tools you have. Ask yourself before writing the walkthrough: **what will look different, and
+how do I show it?**
+
+1. **Find out how this project designs**, before you draw anything: a style guide, design tokens or a design system; a
+   component gallery; existing mockups; a design skill you have; a design tool you are connected to (a canvas or
+   artifacts, Figma, an image tool). Use what is there and keep to its look. With none of it, write a plain HTML page
+   in the product's own styles and take a screenshot.
+2. **A plan shows the design first**: before you publish it, make mockups of every new or changed screen or component,
+   with the states that matter (empty, error, phone), next to a screenshot of how it looks today. Several good designs
+   are a question to the owner: show each, and offer them as options. If the style guide or the design system must
+   change, show that too.
+3. **A build shows the result**: screenshots of the running product, before and after for what changed, at the sizes
+   people use. The same for a changebook written afterwards, about work that is already done: it needs them most.
+4. **Put each picture in the step it belongs to**: `![what it shows](asset:login-after.png)`, the file under the
+   bundle's `assets/`. A link to the live design or a preview may come along; it does not replace the picture.
+
+If you cannot take a screenshot, say so in "How it was verified" and name what the owner should look at. A change with
+nothing to see needs no picture. How to make good ones:
+[references/walkthrough.md](references/walkthrough.md#pictures).
 
 ## Waiting for the review
 

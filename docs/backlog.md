@@ -6,43 +6,6 @@ file. Newest ideas at the end of their section; reorder freely.
 
 ## Next
 
-### On phones the composer stays above the keyboard
-
-Tapping a place on a phone opens the composer at the bottom of the page, and the keyboard then covers it: the owner
-types blind. `besideTarget` (`shared/comments/overlay-position.ts`) puts it at a fixed 66px from the bottom of the
-layout viewport, which the keyboard does not shrink. It should follow the visible part of the page
-(`window.visualViewport`), and the place being commented on should stay in view above it. The same goes for every other
-field at the bottom: the composer docked in the pane's bottom sheet, a reply in a thread, the review dialog. Check on a
-real iPhone and a real Android phone; an emulated phone has no keyboard.
-
-### On phones a swipe scrolls, a tap selects
-
-In comment mode, touching the page to scroll it selects what is under the finger. Only a tap (touch and let go without
-moving) should select; a swipe should scroll and leave the selection as it is. From the code, not yet reproduced:
-`TargetPicker` treats touch like a mouse, so `pointerover` outlines a target as soon as the finger lands, `pointerdown`
-on a diff line starts a range, and nothing listens to `pointercancel`, which the browser sends when it takes the touch
-over for scrolling. Mouse and pen keep hover and drag. Selecting a range of lines by touch needs a gesture of its own,
-or stays out.
-
-### The skill asks for pictures of anything visual
-
-Pictures are the fastest thing to review, yet the skill mentions a screenshot only as one way to end "How it was
-verified". It should ask for them wherever a change has something to see, in any harness and any project:
-
-- **Before the pictures, the agent looks for how the project designs**: a style guide or design system, a design skill,
-  a connected design tool (Claude artifacts or a canvas, Figma, …), existing mockups, a component gallery. It uses what
-  is there; with nothing there, a plain HTML mockup and a screenshot of it will do.
-- **A plan** with UI in it shows the design before anything is built: mockups or screen designs of the new or changed
-  screens and components, with their states, next to today's look; also what changes in the style guide.
-- **A build, or a changebook written afterwards**, shows real screenshots of the result, before and after where
-  something changed, and phone and desktop where both matter.
-- The pictures go into the bundle (`asset:`) in the step they belong to, not in a gallery at the end; a link to the live
-  design may come along, but never replaces the picture. A change with nothing to see needs none.
-
-Goes into `SKILL.md` (the flow of the plan and of the build) and `references/walkthrough.md` (a section and the model
-walkthroughs). Possibly a warning of `check`, like `no-diagram`: files that look like UI are touched and the walkthrough
-has no picture. Assets are raster only, 5 MiB each, so a mockup is always a screenshot.
-
 ### The walkthrough shows which steps changed since the last version
 
 From version 2 on, the owner wants to review what is new without reading everything again. Steps that are new or changed

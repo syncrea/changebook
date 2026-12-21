@@ -564,6 +564,38 @@ describe('checkBundle on a plan (add-plan-phase)', () => {
     ).not.toContain('warning plan-touches-code');
   });
 
+  it('warns about interface files without a picture, in a build and in a plan that refers to them', () => {
+    const story = (link: string, picture = ''): string =>
+      `# T\n\n## A step\n\n[the page](${link}) changes.\n${picture}`;
+    const picture = '\n![the page](asset:page.png)\n';
+    const build = (path: string, shown = ''): readonly string[] =>
+      codes(
+        checkBundle(
+          buildBundle({
+            files: { [path]: { before: 'x\n', after: 'y\n' } },
+            walkthrough: story(`patch:${path}`, shown),
+            ...(shown === '' ? {} : { extra: { 'assets/page.png': PNG } }),
+          }),
+        ),
+      );
+    const missing = 'warning no-picture';
+    expect(build('src/page.css')).toContain(missing);
+    expect(build('src/page.component.ts')).toContain(missing);
+    expect(build('src/page.css', picture)).not.toContain(missing);
+    expect(build('src/page.test.tsx')).not.toContain(missing);
+    expect(build('src/page.ts')).not.toContain(missing);
+    expect(
+      codes(
+        checkBundle(
+          planBundle({
+            context: { 'src/page.css': 'x\n' },
+            walkthrough: story('code:src/page.css'),
+          }),
+        ),
+      ),
+    ).toContain(missing);
+  });
+
   it('does not count a build touching code as a plan', () => {
     expect(
       codes(

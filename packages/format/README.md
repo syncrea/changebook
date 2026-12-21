@@ -115,7 +115,8 @@ packing and publishing. Errors: `schema`, `unknown-format`, `missing-file`, `une
 whose path the patch touches; more than 200 context files are `too-many-files`). Warnings: `option-marked` (`(x)`:
 options are never pre-picked), `unreferenced-files` (a walkthrough link to the OpenSpec change, `openspec:` or
 `spec:`, counts as mentioning the touched files under `openspec/changes/<change>/`), `step-without-reference`,
-`step-too-long` (over 400 words), `no-steps`, `no-diagram`, `raw-html`, `file-omitted`, `click-not-linkable`,
+`step-too-long` (over 400 words), `no-steps`, `no-diagram`, `no-picture`
+(interface files are touched, or a plan refers to some, and the walkthrough shows no `asset:`), `raw-html`, `file-omitted`, `click-not-linkable`,
 `mermaid-directive`, `unused-context` (a context file no `code:` reference names), `plan-touches-code` (a plan whose
 patch touches files other than plan documents: anything under `openspec/`, or Markdown, text, reStructuredText or
 AsciiDoc files).

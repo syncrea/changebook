@@ -26961,6 +26961,28 @@ var checkDiagram = (block, step, limits) => {
 var stepHasReference = (step, index) => step.blocks.some((block) => block.kind === "diagram") || index.refs.some(
   (use) => use.file === WALK && (use.place === `walk:${step.slug}` || use.place.startsWith(`walk:${step.slug}/`))
 );
+var INTERFACE_FILE = /\.(?:css|scss|sass|less|html|vue|svelte|astro|tsx|jsx|component\.ts|xaml|xib|storyboard)$/i;
+var INTERFACE_TEST = /\.(?:spec|test)\.[jt]sx$/i;
+var isInterfaceFile = (path2) => INTERFACE_FILE.test(path2) && !INTERFACE_TEST.test(path2);
+var checkPictures = (walkthrough, index) => {
+  if (walkthrough.links.some((link) => link.destination.startsWith("asset:")))
+    return [];
+  const plan = index.bundle !== void 0 && phaseOf(index.bundle) === "plan";
+  const paths = [
+    ...index.files.map((file2) => file2.path),
+    ...plan ? index.context : []
+  ].filter(isInterfaceFile);
+  const [first] = paths;
+  if (first === void 0) return [];
+  const which = paths.length === 1 ? first : `${first} and ${paths.length - 1} more`;
+  return [
+    warning(
+      "no-picture",
+      `the change looks visual (${which}) and the walkthrough shows no picture: add ${plan ? "mockups of the planned design" : "screenshots of the result"} under assets/`,
+      { file: WALK, details: { paths } }
+    )
+  ];
+};
 var checkWalkthrough = (walkthrough, index, limits) => {
   const findings = [];
   if (walkthrough.title === void 0)
@@ -27018,6 +27040,7 @@ var checkWalkthrough = (walkthrough, index, limits) => {
     findings.push(
       warning("no-diagram", "the walkthrough has no diagram", { file: WALK })
     );
+  findings.push(...checkPictures(walkthrough, index));
   for (const link of walkthrough.links) {
     const found = checkLink(link, WALK);
     if (found !== void 0) findings.push(found);

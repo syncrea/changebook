@@ -39,8 +39,9 @@ Plan the story before writing: list the ideas in the order a reader needs them, 
   the heading is the same. Rewrite the blocks from "will" into what happened; add steps where the build needed more.
 - **Cover every touched file.** Mention each file somewhere: in a step, a diagram's click, or a short list in the
   last step ("Also touched: the fixtures and the changelog"). `check` warns about files the story never names.
-- **End with how it was verified**: the tests that cover it (link them), a manual check, a screenshot
-  (`![the new page](asset:login-page.png)`), the preview's URL, and what is left open or not checked.
+- **Show what can be seen**: mockups in a plan, screenshots of the result in a build, in the step they belong to (see
+  [Pictures](#pictures)).
+- **End with how it was verified**: the tests that cover it (link them), a manual check, the preview's URL, and what is left open or not checked.
 
 Write plainly: short sentences, the product's own words, no marketing, no restating the diff line by line.
 
@@ -68,6 +69,34 @@ otherwise), at most one per step.
 - `changebook check` parses every diagram with Mermaid's own parser (the version the web uses) and reports
   `mermaid-syntax` at the walkthrough line. If it warns `mermaid-unchecked` (the parser is missing), open the
   published version once to see each diagram render.
+
+## Pictures
+
+When a change has something to see, its walkthrough shows it (SKILL.md, "Pictures", says when and what). `check` warns
+`no-picture` when interface files are touched, or a plan refers to some, and the story shows none.
+
+- **Where the pictures come from**, in this order: the project's own design tool or skill; its running app, preview or
+  component gallery; a plain HTML mockup in the product's styles. Take the screenshot with what the project has (its
+  browser tests, a browser tool of yours, a headless browser).
+- **A mockup is labelled as one** ("The planned login page"), so nobody takes it for the result. Use realistic content,
+  never lorem ipsum, and no real people's data or secrets.
+- **Before and after** as two images in one step, same size, same content, same scroll position. A change of a few
+  pixels needs a close crop, not the whole page.
+- **Phone and desktop** when the change shows on both; each state that behaves differently (empty, loading, error).
+- **One sentence with each picture** says what to look at. The alt text says what it shows.
+- **Several designs to choose from**: one picture per design, each named, then the question with the names as options.
+- PNG, JPEG, WebP or GIF, up to 5 MiB each, no SVG. Name files by what they show: `login-before.png`,
+  `login-after.png`, `login-phone.png`.
+
+```markdown
+## The login page offers a passkey first
+
+The passkey button comes before the password form, because it is the faster way in.
+
+![The login page today, with the password form only](asset:login-before.png)
+
+![Mockup of the login page: the passkey button above the password form](asset:login-planned.png)
+```
 
 ## Asking the owner to decide
 
@@ -115,6 +144,8 @@ reviews the decisions, so give each one a place to comment on.
   `check` copies each referenced file the plan does not touch into the bundle (`files/context/`), so the owner can
   open it and comment on its lines. Find the lines with `changebook refs code --file <path> --match <text>`. A file
   the plan will create has no lines yet: describe it in words or in the OpenSpec change.
+- **The planned design in pictures**, in the decision's step, when there is something to see: mockups next to a
+  screenshot of today (see [Pictures](#pictures)). The owner approves the look here, before it is built.
 - **The open questions at the end**, in a step of their own: one list item per question, its options as `( )` lines
   under it, a recommendation with `(*)` and the reason in the question (see
   [Asking the owner to decide](#asking-the-owner-to-decide)). "None left" when there are none.
@@ -269,14 +300,16 @@ revoked passkey stays in the table, so the guard can tell "revoked" from "unknow
 
 Removing passwords was the plan's first idea ([proposal](openspec:proposal)); we kept them, because people without
 a passkey-capable device would be locked out. The [login page](walk:then-the-browser-signs-it) shows the passkey
-button first and the password form below it.
+button first and the password form below it:
+
+![The login page: the passkey button, below it the password form](asset:login-page.png)
 
 ## How it was verified
 
 - [The guard's specs](patch:src/auth/guard.spec.ts) cover a good signature, a wrong one, a replayed challenge and
   a counter that went down.
 - By hand in the preview (https://preview-passkey.example.test): added a passkey, logged in, revoked it, was
-  refused. ![The login page with the passkey button](asset:login-page.png)
+  refused.
 - Also touched: [the migration](patch:migrations/0012-passkeys.sql) for the passkeys table.
 - Open: more than one server needs the challenges in a shared store (task
   [3.2](openspec:tasks#3.2) is left for that).
