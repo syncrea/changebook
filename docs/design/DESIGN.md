@@ -275,6 +275,8 @@ Spacing works in steps of 4 (4, 8, 12, 16, 20, 32, 48); the comment-mode ruling 
 
 Switching versions or opening the pane never reflows the story column.
 
+**What is new since your review.** When an earlier version was reviewed, a note under the summary says how many steps changed since then and links to the comparison; new and changed steps carry a small neutral tag after their heading ("New", "Changed", "Code changed"), and the numbers of the others are dimmed to 45% in the rail and at the heading. Their text never is: a reader may find something they missed the first time.
+
 ## Elevation & Depth
 
 Flat, with tonal layering. Sheets lift off the ground by a 1px ring and an almost invisible shadow; everything else is borders. Real shadow is reserved for things that float over content.

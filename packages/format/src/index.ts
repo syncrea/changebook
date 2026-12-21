@@ -9,6 +9,7 @@ export {
 export { REQUIRED_FILES, imageType, isLayoutPath } from './checks/layout.js';
 export { STEP_WORDS } from './checks/content.js';
 export * from './compare/compare.js';
+export * from './compare/steps.js';
 export * from './contract/index.js';
 export * from './files.js';
 export { sha256Hex } from './hash.js';

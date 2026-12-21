@@ -75,6 +75,26 @@ describe('the walkthrough tab', () => {
     ).toMatch(/^1/);
   });
 
+  it('marks what is new since the version reviewed last, and dims only the numbers of the rest', async () => {
+    const { fixture, root } = await setUp();
+    expect(root.textContent).not.toContain('Since your review');
+    await fixture.debugElement.injector.get(ChangeStore).open('hello-name');
+    await vi.waitFor(async () => {
+      await fixture.whenStable();
+      expect(root.querySelector('[role="note"]')?.textContent).toContain(
+        'Since your review of v1:',
+      );
+    });
+    const marks = [...root.querySelectorAll('span[data-cb-ui="news"]')];
+    expect(marks.length).toBeGreaterThan(0);
+    expect(
+      root.querySelector('nav button[aria-label*="since v1)"]'),
+    ).not.toBeNull();
+    expect(root.querySelector('[role="note"] a')?.getAttribute('href')).toBe(
+      '/c/hello-name/compare/1/2',
+    );
+  });
+
   it('opens a reference in the pane on a click, and in its tab with Ctrl', async () => {
     const { fixture, root } = await setUp();
     const router = TestBed.inject(Router);
