@@ -338,10 +338,12 @@ Quiet, compact, labelled with an icon and a word.
 - **Frame:** diagrams sit in a paper card with a Hairline border and 10px corners (a caption row under a Seam rule when boxes link); bundle images keep their own 1px Hairline frame.
 - **View large:** a 30px icon-only button (lucide maximize, 16px) in the figure's top right corner, 8px in: translucent paper, an Edge border, Graphite; hover Wash with a Crease border and Ink. Shown on hover and focus where there is a pointer, always on touch screens. A real button named after its figure ("View large: Diagram · Then the command line…"); it is the app's own part, never a comment target, and sits clear of node links and pins.
 - **Viewer:** the figure full screen on paper above everything (the CDK overlay, over the sticky header): a 52px head under a Seam rule with the figure's name, then zoom out, the zoom level in mono (it fits again), zoom in and close, all ghost buttons; a quiet pill at the bottom names the gestures. The figure opens fitted (an image at most at its natural size, a diagram at most twice its size), and zooms by the wheel, a trackpad or touch pinch and the buttons; a drag moves it; keys `+` `−` `0`, the arrows, Esc. Focus is trapped in it and goes back to the button. Diagrams stay vector (the page's sanitized SVG drawn larger, never rendered again); their linked nodes stay links, and following one closes the viewer and opens the reference as on the page. Comments stay on the page: the viewer offers no comment mode.
+- **On phones:** a diagram keeps a width of at least 560px, a sequence diagram also at least three quarters of its own size, so that a message can be hit with a finger; it scrolls sideways inside its card.
 
 ### Threads and Pins
 
 - **Pin:** pencil fill, white number; resolved pins go paper with an Edge ring and a check; draft pins go paper with a dashed pencil border.
+- **Where a pin sits:** in the side margin at the top of its block. A table row's pin sits there at the height of its row; on phones on the row's right end, half in the margin. A part of a diagram has it on its top right corner, where it stays when the diagram scrolls sideways. A participant drawn at the top and the bottom has one pin, at the top.
 - **Thread:** paper card, 10px corners, pop shadow when floating, a 1px shadow when docked in the diff; a pencil-tint badge for its state.
 - **Folded thread:** a Wash strip in the story showing an earlier remark and its answer; the remark's state is struck through in pencil, never erased.
 
@@ -358,6 +360,8 @@ Quiet, compact, labelled with an icon and a word.
 
 - Sheets show a 16px quad ruling in Pencil Grid, fading in over 260ms.
 - The cursor is a pencil speech mark with a plus; the innermost target under it gets a 2px pencil outline and a pencil label naming it.
+- **Table rows** are outlined inside the row with square corners, as diff lines are; the picked row takes Pencil Tint from edge to edge. The header row stands for the whole table.
+- **Parts of diagrams:** a box (node, participant, entity) gets a pencil halo along its shape. A message gets a 2px pencil rectangle around its words and its arrow, a note along its edge, since a halo is too weak around thin letters; picked, the rectangle fills with Pencil Tint. The focus of the keyboard looks the same as the pointer's.
 - A pencil pill banner at the bottom centre names the mode, the Esc key, the draft count, "Review and send" and "Done".
 - The composer is a 380px paper card with the quoted target on Pencil Tint and a pencil focus ring.
 

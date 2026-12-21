@@ -63,21 +63,21 @@ The owner approved the plan: all five other kinds of boxes come now (1.5, 3.3), 
 
 ## 3. Web: the parts of diagrams, pins and the look (`apps/web`; parallel)
 
-- [ ] 3.1 `shared/walk/mermaid.ts`: `finishDiagram` reads `data-et`, `data-id`, `data-from` and `data-to` (kept since 1.8) and then removes them. Participants, with the bottom box as `data-cb-twin`. Verify: a spec that
+- [x] 3.1 `shared/walk/mermaid.ts`: `finishDiagram` reads `data-et`, `data-id`, `data-from` and `data-to` (kept since 1.8) and then removes them. Participants, with the bottom box as `data-cb-twin`. Verify: a spec that
       renders the fixture with the pinned Mermaid and finds every participant once at the top; a source with
       `data-cb-target` in its words marks nothing.
-- [ ] 3.2 Messages and notes: grouped, with their area, only when all agree (D5). A line break between the `<text>`s of one
+- [x] 3.2 Messages and notes: grouped, with their area, only when all agree (D5). A line break between the `<text>`s of one
       message, so a quote across them is found. Verify: the fixture with real Mermaid; a changed SVG with one arrow less
       marks none.
-- [ ] 3.3 Entities and the other kinds of boxes by their id (D5). Verify: the fixture with real Mermaid, per kind.
-- [ ] 3.4 `shared/comments/pins.ts`, `page-marks.ts`, `dom.ts`, `comment-layer.component.ts`: a pin of a `<tr>` at the height of its
+- [x] 3.3 Entities and the other kinds of boxes by their id (D5). Verify: the fixture with real Mermaid, per kind.
+- [x] 3.4 `shared/comments/pins.ts`, `page-marks.ts`, `dom.ts`, `comment-layer.component.ts`: a pin of a `<tr>` at the height of its
       row, on phones on its right end; no pin and no Tab stop on a twin, and jumping to a thread goes to the top box; the
       sideways scroll of a diagram counts for its pins. Verify: `comment-layer.spec.ts` and `dom.spec.ts`.
-- [ ] 3.5 `styles.css`: the rectangle and tint of messages and notes instead of the glow; focus by keyboard looks the same;
+- [x] 3.5 `styles.css`: the rectangle and tint of messages and notes instead of the glow; focus by keyboard looks the same;
       `walk-diagram.component.ts` sets the smallest width of a sequence diagram on phones (three quarters of its
       `viewBox`). `figure-viewer.component.ts` removes the new marks. Verify: by eye against the mockups of the plan, light
       page and pane; the viewer has no target.
-- [ ] 3.6 `docs/design/DESIGN.md`: rows and diagram parts under "Threads and Pins" and "Comment Mode"; the phone rule under
+- [x] 3.6 `docs/design/DESIGN.md`: rows and diagram parts under "Threads and Pins" and "Comment Mode"; the phone rule under
       "Figures".
 
 ## 4. CLI and API (parallel)

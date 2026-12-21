@@ -1,7 +1,9 @@
 import {
+  afterRenderEffect,
   Component,
   computed,
   effect,
+  ElementRef,
   inject,
   Injector,
   input,
@@ -13,6 +15,7 @@ import type { Diagram } from '@changebook/format';
 import { openFigure, VIEW_LARGE_CLASSES } from '../figure/figure';
 import { IconComponent } from '../icon.component';
 import { trustSvg } from '../render-markdown';
+import { fitAreas } from './diagram-parts';
 import { renderDiagram } from './mermaid';
 import { RefLinksDirective } from './ref-links.directive';
 
@@ -22,7 +25,7 @@ type Shown =
   | { readonly state: 'failed'; readonly error: string };
 
 /**
- * A Mermaid diagram of the walkthrough (add-web D5), rendered lazily: the figure with the SVG, its nodes marked
+ * A Mermaid diagram of the walkthrough (add-web D5), rendered lazily: the figure with the SVG, its parts marked
  * as targets and its `click` nodes as links (`data-ref`; the surrounding `appRefLinks` opens them), and a caption
  * when some boxes link. A source Mermaid refuses shows the error and the source; the figure stays a target.
  * "View large" opens the same SVG full screen (DESIGN.md "Figures"); a linked node activated there is followed
@@ -113,7 +116,12 @@ export class WalkDiagramComponent {
     () => this.shown().state === 'done' && Object.keys(this.links()).length > 0,
   );
 
+  readonly #host = inject<ElementRef<HTMLElement>>(ElementRef);
+
   constructor() {
+    afterRenderEffect(() => {
+      if (this.svg() !== null) fitAreas(this.#host.nativeElement);
+    });
     effect((onCleanup) => {
       const diagram = this.diagram();
       const marks = { place: this.place(), links: this.links() };

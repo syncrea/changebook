@@ -30,6 +30,14 @@ import { CommentLayerComponent } from './comment-layer.component';
       </p>
       <div data-cb-composer></div>
     </aside>
+    <figure data-cb-target="walk:second/9">
+      <svg>
+        <g id="top" data-cb-target="walk:second/9/api"><text>API</text></g>
+        <g id="low" data-cb-target="walk:second/9/api" data-cb-twin="">
+          <text>API</text>
+        </g>
+      </svg>
+    </figure>
     <app-comment-layer />
   `,
 })
@@ -238,5 +246,28 @@ describe('comment mode', () => {
       true,
     );
     expect(composer()?.className).not.toContain('shadow-pop');
+  });
+
+  it('picks a participant by its lower box, and gives the focus back to the upper one', async () => {
+    const { root, composer, mode, settle } = await setUp();
+    mode.set(true);
+    await settle();
+    const top = root.querySelector('#top') as SVGElement;
+    const low = root.querySelector('#low') as SVGElement;
+    expect(top.getAttribute('tabindex')).toBe('0');
+    expect(low.hasAttribute('tabindex')).toBe(false);
+    low
+      .querySelector('text')
+      ?.dispatchEvent(
+        new MouseEvent('click', { bubbles: true, cancelable: true }),
+      );
+    await settle();
+    expect(composer()?.textContent).toContain("Node 'api'");
+    TestBed.inject(ShortcutRegistry).handle(
+      new KeyboardEvent('keydown', { key: 'Escape' }),
+    );
+    await settle();
+    expect(composer()).toBeNull();
+    expect(document.activeElement).toBe(top);
   });
 });

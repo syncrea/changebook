@@ -12,10 +12,11 @@ import {
   attrSelector,
   byAttr,
   DOCK_ATTR,
+  placesIn,
   rangeOfQuote,
   refOf,
   TARGET_ATTR,
-  targetsIn,
+  TWIN_ATTR,
   UI_ATTR,
 } from './dom';
 import { ownPinOf, placePin, type PinGroup } from './pins';
@@ -68,7 +69,7 @@ const highlights = (): HighlightRegistry | undefined =>
 
 /**
  * What the comment layer puts into the parts of others (add-web D9), kept in step with the page: a pin on every
- * target with threads, the threads docked into every `data-cb-dock` slot (Angular components made into the slot),
+ * target with threads (one, also where a target has a second handle), the threads docked into every `data-cb-dock` slot (Angular components made into the slot),
  * the quote highlights, and `tabindex="0"` on targets while comment mode is on. {@link sync} is idempotent: it
  * changes the page only where something differs, so the layer can run it on every change of the page.
  */
@@ -81,7 +82,7 @@ export class PageMarks {
 
   /** The pins on the page with their targets: the layer's, and those targets draw themselves. */
   pins(): readonly (readonly [Element, HTMLButtonElement])[] {
-    const own = targetsIn(this.host.document).flatMap((target) => {
+    const own = placesIn(this.host.document).flatMap((target) => {
       const pin = ownPinOf(target);
       return pin === undefined || inOverlay(target)
         ? []
@@ -98,7 +99,7 @@ export class PageMarks {
 
   sync(state: MarksState): void {
     const seen = new Set<Element>();
-    for (const target of targetsIn(this.host.document)) {
+    for (const target of placesIn(this.host.document)) {
       if (inOverlay(target)) continue;
       if (state.commenting && !target.hasAttribute('tabindex')) {
         target.setAttribute('tabindex', '0');
@@ -218,7 +219,7 @@ export class PageMarks {
       const quote = thread.anchor.quote;
       if (quote === undefined) continue;
       for (const element of this.host.document.querySelectorAll(
-        attrSelector(TARGET_ATTR, placedTarget(thread)),
+        `${attrSelector(TARGET_ATTR, placedTarget(thread))}:not([${TWIN_ATTR}])`,
       )) {
         const range = rangeOfQuote(element, quote);
         if (range !== undefined) ranges.push(range);
