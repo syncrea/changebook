@@ -25,6 +25,40 @@ export const lexLines = (text: string): readonly LineToken[] => {
   });
 };
 
+const newlines = (text: string): number => (text.match(/\n/g) ?? []).length;
+
+/** The children of a container (a list item's or a quote's blocks) with their lines, found in its text. */
+export const childLines = (
+  text: string,
+  children: readonly Token[],
+  line: number,
+): readonly LineToken[] => {
+  let cursor = 0;
+  return children.map((token) => {
+    const at = token.raw === '' ? -1 : text.indexOf(token.raw, cursor);
+    if (at === -1)
+      return { token, line: line + newlines(text.slice(0, cursor)) };
+    cursor = at + token.raw.length;
+    return { token, line: line + newlines(text.slice(0, at)) };
+  });
+};
+
+/** The items of a list with their lines. */
+export const itemLines = (
+  list: Tokens.List,
+  line: number,
+): readonly { readonly item: Tokens.ListItem; readonly line: number }[] => {
+  let cursor = 0;
+  return list.items.map((item) => {
+    const at = list.raw.indexOf(item.raw, cursor);
+    if (at !== -1) cursor = at + item.raw.length;
+    return {
+      item,
+      line: line + newlines(list.raw.slice(0, at === -1 ? cursor : at)),
+    };
+  });
+};
+
 const childrenOf = (token: Token): readonly Token[] => {
   const children: Token[] = [];
   if ('tokens' in token && Array.isArray(token.tokens))
@@ -93,6 +127,10 @@ export const isOptionList = (token: Token): token is Tokens.List =>
 export const hasHtml = (token: Token): boolean =>
   token.type === 'html' || childrenOf(token).some(hasHtml);
 
+/** The text a reader sees of a table's cell. */
+export const cellText = (cell: Tokens.TableCell): string =>
+  cell.tokens.map(plainText).join('');
+
 /** The text a reader sees of a token tree: Markdown syntax removed, blocks on their own lines, option lists left out. */
 export const plainText = (token: Token): string => {
   switch (token.type) {
@@ -117,7 +155,7 @@ export const plainText = (token: Token): string => {
     case 'table': {
       const table = token as Tokens.Table;
       const row = (cells: readonly Tokens.TableCell[]): string =>
-        cells.map((cell) => cell.tokens.map(plainText).join('')).join('\t');
+        cells.map(cellText).join('\t');
       return [row(table.header), ...table.rows.map(row)].join('\n');
     }
     default: {

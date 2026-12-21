@@ -3400,11 +3400,23 @@ var LINES = new RegExp(`^(old-)?L(${NUM})(?:-L(${NUM}))?$`);
 var HUNK = new RegExp(`^hunk-(${NUM})$`);
 var SLUG_ONLY = new RegExp(`^${SLUG}$`);
 var NUM_ONLY = new RegExp(`^${NUM}$`);
-var NODE_ID = /^[A-Za-z][A-Za-z0-9_-]*$/;
 var TASK_NUMBER = new RegExp(`^${NUM}(?:\\.${NUM})*$`);
 var MAX_ITEM_DEPTH = 6;
 var ITEM_PATH = new RegExp(`~(${NUM}(?:\\.${NUM})*)$`);
 var ITEM_NOWHERE = "items follow a block, an OpenSpec document, section or task, a requirement or a scenario";
+var PART_PATH = new RegExp(`~([rmn])(${NUM})$`);
+var PART_LETTERS = {
+  row: "r",
+  message: "m",
+  note: "n"
+};
+var PART_KINDS = {
+  r: "row",
+  m: "message",
+  n: "note"
+};
+var ROW_NOWHERE = "table rows follow a block, an OpenSpec document, section or task, a requirement or a scenario";
+var DIAGRAM_PART_NOWHERE = "messages and notes follow a block of the walkthrough (a sequence diagram)";
 var bad = (reason) => err({ code: "bad-reference", reason });
 var isReference = (destination) => REFERENCE_SCHEMES.some((scheme) => destination.startsWith(`${scheme}:`));
 var isExternalLink = (destination) => /^(?:https?:\/\/|mailto:)/i.test(destination.trim());
@@ -3421,14 +3433,44 @@ var encodePath = (path2) => {
   const encoded = path2.replace(/[%#? ()]/g, (c2) => ENCODED[c2] ?? c2);
   return ITEM_PATH.test(encoded) ? encoded.replace(/~(?=[^~]*$)/, "%7E") : encoded;
 };
-var splitItem = (body) => {
+var encodeNode = (id) => id.replace(
+  /[^\p{L}\p{N}_.-]/gu,
+  (c2) => encodeURIComponent(c2).replace(
+    /[!'()*~]/g,
+    (mark) => `%${mark.charCodeAt(0).toString(16).toUpperCase()}`
+  )
+);
+var decodeNode = (raw) => {
+  if (raw === "") return bad("the node is empty");
+  try {
+    const node2 = decodeURIComponent(raw);
+    encodeURIComponent(node2);
+    return ok(node2);
+  } catch {
+    return bad("broken percent-encoding in the node");
+  }
+};
+var isBare = (suffix) => suffix.item === void 0 && suffix.part === void 0;
+var nowhere = (suffix) => bad(
+  suffix.part === void 0 ? ITEM_NOWHERE : suffix.part.kind === "row" ? ROW_NOWHERE : DIAGRAM_PART_NOWHERE
+);
+var splitSuffix = (body) => {
+  const part = PART_PATH.exec(body);
+  const kind = PART_KINDS[part?.[1] ?? ""];
+  if (part !== null && kind !== void 0)
+    return ok([
+      body.slice(0, part.index),
+      { part: { kind, n: Number(part[2]) } }
+    ]);
   const match = ITEM_PATH.exec(body);
   if (match === null)
-    return body.includes("~") ? bad("an item is ~<n>[.<n>\u2026], numbers from 1") : ok([body, void 0]);
+    return body.includes("~") ? bad(
+      "an item is ~<n>[.<n>\u2026], a row ~r<n>, a message ~m<n>, a note ~n<n>, numbers from 1"
+    ) : ok([body, {}]);
   const item = (match[1] ?? "").split(".").map(Number);
   if (item.length > MAX_ITEM_DEPTH)
     return bad(`an item path has at most ${MAX_ITEM_DEPTH} levels`);
-  return ok([body.slice(0, match.index), item]);
+  return ok([body.slice(0, match.index), { item }]);
 };
 var noItem = (body) => ITEM_PATH.test(body) ? bad(ITEM_NOWHERE) : ok(body);
 var decodePath = (raw) => {
@@ -3483,56 +3525,60 @@ var parseCode = (whole) => {
   return lines.ok ? ok({ kind: "code", path: path2.value, lines: lines.value }) : lines;
 };
 var parseSpec = (whole) => {
-  const split = splitItem(whole);
+  const split = splitSuffix(whole);
   if (!split.ok) return split;
-  const [body, item] = split.value;
+  const [body, suffix] = split.value;
   const [capability, fragment] = splitFragment(body);
   if (!SLUG_ONLY.test(capability)) return bad("the capability is not a slug");
   if (fragment === void 0)
-    return item === void 0 ? ok({ kind: "spec", capability }) : bad(ITEM_NOWHERE);
-  const withItem = item === void 0 ? {} : { item };
+    return isBare(suffix) ? ok({ kind: "spec", capability }) : nowhere(suffix);
+  if (suffix.part !== void 0 && suffix.part.kind !== "row")
+    return nowhere(suffix);
   const [requirement, scenario, ...rest] = fragment.split("/");
   if (rest.length > 0 || requirement === void 0 || !SLUG_ONLY.test(requirement))
     return bad("expected #<requirement>[/<scenario>] as slugs");
   if (scenario === void 0)
-    return ok({ kind: "spec", capability, requirement, ...withItem });
+    return ok({ kind: "spec", capability, requirement, ...suffix });
   if (!SLUG_ONLY.test(scenario)) return bad("the scenario is not a slug");
-  return ok({ kind: "spec", capability, requirement, scenario, ...withItem });
+  return ok({ kind: "spec", capability, requirement, scenario, ...suffix });
 };
 var parseOpenSpec = (whole) => {
-  const split = splitItem(whole);
+  const split = splitSuffix(whole);
   if (!split.ok) return split;
-  const [body, item] = split.value;
-  const withItem = item === void 0 ? {} : { item };
+  const [body, suffix] = split.value;
+  if (suffix.part !== void 0 && suffix.part.kind !== "row")
+    return nowhere(suffix);
   const [document, anchor2] = splitFragment(body);
   if (document !== "proposal" && document !== "design" && document !== "tasks")
     return bad("the document is one of proposal, design, tasks");
   if (anchor2 === void 0)
-    return ok({ kind: "openspec", document, ...withItem });
+    return ok({ kind: "openspec", document, ...suffix });
   if (!SLUG_ONLY.test(anchor2) && !TASK_NUMBER.test(anchor2))
     return bad("the anchor is a heading slug or a task number");
-  return ok({ kind: "openspec", document, anchor: anchor2, ...withItem });
+  return ok({ kind: "openspec", document, anchor: anchor2, ...suffix });
 };
 var parseWalk = (whole) => {
-  const split = splitItem(whole);
+  const split = splitSuffix(whole);
   if (!split.ok) return split;
-  const [body, item] = split.value;
+  const [body, suffix] = split.value;
   const [step, block, node2, ...rest] = body.split("/");
   if (rest.length > 0 || step === void 0 || !SLUG_ONLY.test(step))
-    return bad("expected walk:<step>[/<block>[/<node> | ~<item>]]");
+    return bad(
+      "expected walk:<step>[/<block>[/<node> | ~<item> | ~r<n> | ~m<n> | ~n<n>]]"
+    );
   if (block === void 0)
-    return item === void 0 ? ok({ kind: "walk", step }) : bad(ITEM_NOWHERE);
+    return isBare(suffix) ? ok({ kind: "walk", step }) : nowhere(suffix);
   if (!NUM_ONLY.test(block)) return bad("the block is a number from 1");
   if (node2 === void 0)
     return ok({
       kind: "walk",
       step,
       block: Number(block),
-      ...item === void 0 ? {} : { item }
+      ...suffix
     });
-  if (item !== void 0) return bad(ITEM_NOWHERE);
-  if (!NODE_ID.test(node2)) return bad("the node is a Mermaid node id");
-  return ok({ kind: "walk", step, block: Number(block), node: node2 });
+  if (!isBare(suffix)) return nowhere(suffix);
+  const id = decodeNode(node2);
+  return id.ok ? ok({ kind: "walk", step, block: Number(block), node: id.value }) : id;
 };
 var parseAsset = (body) => {
   const checked = noItem(body);
@@ -3560,6 +3606,7 @@ var parseReference = (text) => {
 var parseTarget = (text) => text === BUNDLE_TARGET ? ok({ kind: "bundle" }) : parseReference(text);
 var formatLines = (lines) => `${lines.side === "old" ? "old-" : ""}L${lines.first}${lines.last === lines.first ? "" : `-L${lines.last}`}`;
 var formatItem = (item) => item === void 0 || item.length === 0 ? "" : `~${item.join(".")}`;
+var formatPart = (part) => part === void 0 ? "" : `~${PART_LETTERS[part.kind]}${part.n}`;
 var formatReference = (reference) => {
   switch (reference.kind) {
     case "patch":
@@ -3567,11 +3614,11 @@ var formatReference = (reference) => {
     case "code":
       return `code:${encodePath(reference.path)}${reference.lines === void 0 ? "" : `#${formatLines(reference.lines)}`}`;
     case "spec":
-      return `spec:${reference.capability}${reference.requirement === void 0 ? "" : `#${reference.requirement}`}${reference.scenario === void 0 ? "" : `/${reference.scenario}`}${formatItem(reference.item)}`;
+      return `spec:${reference.capability}${reference.requirement === void 0 ? "" : `#${reference.requirement}`}${reference.scenario === void 0 ? "" : `/${reference.scenario}`}${formatItem(reference.item)}${formatPart(reference.part)}`;
     case "openspec":
-      return `openspec:${reference.document}${reference.anchor === void 0 ? "" : `#${reference.anchor}`}${formatItem(reference.item)}`;
+      return `openspec:${reference.document}${reference.anchor === void 0 ? "" : `#${reference.anchor}`}${formatItem(reference.item)}${formatPart(reference.part)}`;
     case "walk":
-      return `walk:${reference.step}${reference.block === void 0 ? "" : `/${reference.block}`}${reference.node === void 0 ? "" : `/${reference.node}`}${formatItem(reference.item)}`;
+      return `walk:${reference.step}${reference.block === void 0 ? "" : `/${reference.block}`}${reference.node === void 0 ? "" : `/${encodeNode(reference.node)}`}${formatItem(reference.item)}${formatPart(reference.part)}`;
     case "asset":
       return `asset:${encodePath(reference.path)}`;
     case "bundle":
@@ -4968,6 +5015,28 @@ var lexLines = (text) => {
     return { token, line: start };
   });
 };
+var newlines = (text) => (text.match(/\n/g) ?? []).length;
+var childLines = (text, children, line) => {
+  let cursor = 0;
+  return children.map((token) => {
+    const at2 = token.raw === "" ? -1 : text.indexOf(token.raw, cursor);
+    if (at2 === -1)
+      return { token, line: line + newlines(text.slice(0, cursor)) };
+    cursor = at2 + token.raw.length;
+    return { token, line: line + newlines(text.slice(0, at2)) };
+  });
+};
+var itemLines = (list, line) => {
+  let cursor = 0;
+  return list.items.map((item) => {
+    const at2 = list.raw.indexOf(item.raw, cursor);
+    if (at2 !== -1) cursor = at2 + item.raw.length;
+    return {
+      item,
+      line: line + newlines(list.raw.slice(0, at2 === -1 ? cursor : at2))
+    };
+  });
+};
 var childrenOf = (token) => {
   const children = [];
   if ("tokens" in token && Array.isArray(token.tokens))
@@ -5012,6 +5081,7 @@ var OPTION_MARKER = /^\((?: |\*|\\\*|[xX])\)(?=\s|$)/;
 var isOptionItem = (item) => !item.task && OPTION_MARKER.test(item.text);
 var isOptionList = (token) => token.type === "list" && !token.ordered && token.items.length > 0 && token.items.every(isOptionItem);
 var hasHtml = (token) => token.type === "html" || childrenOf(token).some(hasHtml);
+var cellText = (cell) => cell.tokens.map(plainText).join("");
 var plainText = (token) => {
   switch (token.type) {
     case "space":
@@ -5032,7 +5102,7 @@ var plainText = (token) => {
       return isOptionList(token) ? "" : token.items.map(plainText).join("\n");
     case "table": {
       const table = token;
-      const row = (cells) => cells.map((cell) => cell.tokens.map(plainText).join("")).join("	");
+      const row = (cells) => cells.map(cellText).join("	");
       return [row(table.header), ...table.rows.map(row)].join("\n");
     }
     default: {
@@ -5049,28 +5119,6 @@ var plainText = (token) => {
 // packages/format/src/markdown/items.ts
 var OPTION_LIMITS = { min: 2, max: 6, chars: 80 };
 var TASK_LINE = /^(\d+(?:\.\d+)*)\.?\s+\S/;
-var newlines = (text) => (text.match(/\n/g) ?? []).length;
-var childLines = (text, children, line) => {
-  let cursor = 0;
-  return children.map((token) => {
-    const at2 = token.raw === "" ? -1 : text.indexOf(token.raw, cursor);
-    if (at2 === -1)
-      return { token, line: line + newlines(text.slice(0, cursor)) };
-    cursor = at2 + token.raw.length;
-    return { token, line: line + newlines(text.slice(0, at2)) };
-  });
-};
-var itemLines = (list, line) => {
-  let cursor = 0;
-  return list.items.map((item) => {
-    const at2 = list.raw.indexOf(item.raw, cursor);
-    if (at2 !== -1) cursor = at2 + item.raw.length;
-    return {
-      item,
-      line: line + newlines(list.raw.slice(0, at2 === -1 ? cursor : at2))
-    };
-  });
-};
 var issue = (code2, line, message) => ({ code: code2, line, message });
 var optionWords = (item) => item.tokens.filter((t) => t.type !== "list").map(plainText).join("\n").trim().replace(/^\((?: |\*|[xX])\)\s*/, "");
 var isMixedOptionList = (token) => token.type === "list" && !token.ordered && token.items.some(isOptionItem) && !isOptionList(token);
@@ -5082,7 +5130,7 @@ var optionList = (token, line = 1) => {
   let recommended = 0;
   for (const { item, line: at2 } of itemLines(token, line)) {
     const marker = OPTION_MARKER.exec(item.text)?.[0] ?? "( )";
-    const words = optionWords(item);
+    const words2 = optionWords(item);
     if (/x/i.test(marker))
       issues.push(
         issue(
@@ -5093,17 +5141,17 @@ var optionList = (token, line = 1) => {
       );
     const star = marker.includes("*");
     if (star) recommended++;
-    if (words === "")
+    if (words2 === "")
       issues.push(issue("option-text", at2, "an option has no words"));
-    else if (words.length > OPTION_LIMITS.chars)
+    else if (words2.length > OPTION_LIMITS.chars)
       issues.push(
         issue(
           "option-text",
           at2,
-          `an option has ${words.length} characters, over ${OPTION_LIMITS.chars}`
+          `an option has ${words2.length} characters, over ${OPTION_LIMITS.chars}`
         )
       );
-    if (words.includes("\n"))
+    if (words2.includes("\n"))
       issues.push(issue("option-text", at2, "an option is one line"));
     if (item.tokens.some((t) => t.type === "list"))
       issues.push(issue("option-text", at2, "an option has no nested list"));
@@ -5111,13 +5159,13 @@ var optionList = (token, line = 1) => {
       issues.push(
         issue("option-text", at2, "an option has no link and no image")
       );
-    const id = slug(words);
+    const id = slug(words2);
     if (seen.has(id))
       issues.push(
         issue("option-duplicate", at2, `two options have the id ${id}`)
       );
     seen.add(id);
-    options.push({ id, label: words, ...star ? { recommended: true } : {} });
+    options.push({ id, label: words2, ...star ? { recommended: true } : {} });
   }
   if (options.length < OPTION_LIMITS.min || options.length > OPTION_LIMITS.max)
     issues.push(
@@ -5233,6 +5281,491 @@ var itemAt = (items, path2) => {
   return item === void 0 || rest.length === 0 ? item : itemAt(item.items, rest);
 };
 var itemNumber = (path2) => path2.join(".");
+
+// packages/format/src/walkthrough/boxes.ts
+var unquote = (text) => text.trim().replace(/^"(.*)"$/, "$1").trim();
+var collector2 = () => {
+  const labels = /* @__PURE__ */ new Map();
+  return {
+    add: (id, label) => {
+      if (id === "") return;
+      if (label !== void 0 && label !== "") {
+        if ((labels.get(id) ?? id) === id) labels.set(id, label);
+      } else if (!labels.has(id)) labels.set(id, id);
+    },
+    boxes: () => [...labels].map(([id, label]) => ({ id, label }))
+  };
+};
+var ER_NAME = '"[^"]+"|[^\\s:{["]+';
+var ER_CARDINALITY = "one or zero|one or more|one or many|zero or one|zero or more|zero or many|only one|many\\(0\\)|many\\(1\\)|many|one|1\\+|0\\+|1|\\|o|\\}o|\\}\\||\\|\\||o\\||o\\{|\\|\\{|u";
+var ER_RELATION = new RegExp(
+  `^(${ER_NAME})\\s*(?:${ER_CARDINALITY})\\s*(?:--|\\.\\.|\\.-|-\\.|optionally to|to)\\s*(?:${ER_CARDINALITY})\\s*(${ER_NAME})\\s*(?::.*)?$`,
+  "i"
+);
+var ER_ENTITY = new RegExp(
+  `^(${ER_NAME})\\s*(?:\\[\\s*("[^"]*"|[^\\]]*)\\s*\\])?\\s*(\\{.*)?$`
+);
+var ER_OTHER = /^(?:(?:style|class|classDef|subgraph|end)\b|acc(?:Title|Descr)\s*[:{]|direction\s+(?:TB|BT|RL|LR)\b)/i;
+var readEntities = (lines) => {
+  const { add, boxes } = collector2();
+  let inside = false;
+  for (const raw of lines) {
+    const line = raw.trim();
+    if (inside) {
+      inside = !line.includes("}");
+      continue;
+    }
+    if (line === "") continue;
+    if (ER_OTHER.test(line)) {
+      inside = /^accDescr\s*\{[^}]*$/i.test(line);
+      continue;
+    }
+    const code2 = line.replace(/:::[\w,-]+/g, "");
+    const relation = ER_RELATION.exec(code2);
+    if (relation !== null) {
+      add(unquote(relation[1] ?? ""));
+      add(unquote(relation[2] ?? ""));
+      continue;
+    }
+    const entity = ER_ENTITY.exec(code2);
+    if (entity === null) continue;
+    add(unquote(entity[1] ?? ""), unquote(entity[2] ?? ""));
+    inside = entity[3] !== void 0 && !entity[3].includes("}");
+  }
+  return boxes();
+};
+var C4_BOX = /^\s*(?:Person|(?:System|Container|Component)(?:Db|Queue)?)(?:_Ext)?\s*\(\s*("[^"]*"|[^,)"]+)\s*(?:,\s*("[^"]*"|[^,)"]+))?/;
+var readC4 = (lines) => {
+  const { add, boxes } = collector2();
+  for (const line of lines) {
+    const box = C4_BOX.exec(line);
+    if (box !== null) add(unquote(box[1] ?? ""), unquote(box[2] ?? ""));
+  }
+  return boxes();
+};
+var SERVICE = /^\s*service\s+(\w[\w-]*)\s*(?:\([^)]*\)|"[^"]*")?\s*(?:\[([^\]]*)\])?/;
+var readServices = (lines) => {
+  const { add, boxes } = collector2();
+  for (const line of lines) {
+    const service = SERVICE.exec(line);
+    if (service !== null) add(service[1] ?? "", unquote(service[2] ?? ""));
+  }
+  return boxes();
+};
+var REQUIREMENT = /^\s*(?:(?:functional|interface|performance|physical)?requirement|designConstraint|element)\s+("[^"]+"|[^:,{<>=-]+)(?::::[^{]*)?\{(.*)$/i;
+var readRequirements = (lines) => {
+  const { add, boxes } = collector2();
+  let inside = false;
+  for (const line of lines) {
+    if (inside) {
+      inside = !line.includes("}");
+      continue;
+    }
+    const requirement = REQUIREMENT.exec(line);
+    if (requirement === null) continue;
+    add(unquote(requirement[1] ?? ""));
+    inside = !(requirement[2] ?? "").includes("}");
+  }
+  return boxes();
+};
+var CARD = /^([^([){}@]*)(?:[([{)]+-?(.*?)-?[)\]}(]+)?\s*$/;
+var readCards = (lines) => {
+  const { add, boxes } = collector2();
+  let inside = false;
+  for (const raw of lines) {
+    if (inside) {
+      inside = !raw.includes("}");
+      continue;
+    }
+    const metadata = raw.indexOf("@{");
+    inside = metadata !== -1 && !raw.slice(metadata).includes("}");
+    const line = (metadata === -1 ? raw : raw.slice(0, metadata)).trim();
+    if (line === "" || line.startsWith("::")) continue;
+    const card = CARD.exec(line);
+    if (card === null) continue;
+    const label = card[2] === void 0 ? void 0 : unquote(card[2]);
+    const id = (card[1] ?? "").trim();
+    add(id === "" ? label ?? "" : id, label);
+  }
+  return boxes();
+};
+var BLOCK_OTHER = /^\s*(?:columns\s|style\s|class\s|classDef\s|linkStyle\s|title\s|acc(?:Title|Descr)\s*[:{])/;
+var BLOCK_EDGE = /(?:(?<=\s)[xo<])?(?:--+|==+|-?\.+-|~~~+)[-=xo>]?(?=\s|$|\uE000)/g;
+var BLOCK_BOX = /([^\s()[\]{}<>:=\-|\\/\uE000\uE001]+)(?:[[({<>|\\/-]+\s*\uE000(\d+)\uE001\S*)?/g;
+var readBlocks = (lines) => {
+  const { add, boxes } = collector2();
+  for (const line of lines) {
+    if (BLOCK_OTHER.test(line)) continue;
+    const strings = [];
+    const code2 = line.replace(/"([^"]*)"/g, (_2, text) => {
+      strings.push(text);
+      return `\uE000${strings.length - 1}\uE001`;
+    }).replace(/\]>\s*\([^)]*\)/g, "]").replace(BLOCK_EDGE, " ").replace(/(^|\s)block:/g, "$1").replace(/(^|\s)space:\d+/g, "$1").replace(/:\d+/g, " ").replace(/(^|\s)\uE000\d+\uE001/g, "$1");
+    for (const box of code2.matchAll(BLOCK_BOX)) {
+      const id = box[1] ?? "";
+      if (!["block", "end", "space"].includes(id))
+        add(id, box[2] === void 0 ? void 0 : strings[Number(box[2])]);
+    }
+  }
+  return boxes();
+};
+var BOX_READERS = {
+  erDiagram: readEntities,
+  C4Context: readC4,
+  C4Container: readC4,
+  C4Component: readC4,
+  C4Dynamic: readC4,
+  C4Deployment: readC4,
+  "architecture-beta": readServices,
+  requirementDiagram: readRequirements,
+  kanban: readCards,
+  block: readBlocks,
+  "block-beta": readBlocks
+};
+
+// packages/format/src/walkthrough/sequence.ts
+var ARROWS = [
+  "<<-->>",
+  "<<->>",
+  "-->>",
+  "->>",
+  "-->",
+  "->",
+  "--x",
+  "-x",
+  "--)",
+  "-)",
+  "--|\\",
+  "--|/",
+  "--\\\\",
+  "--//",
+  "/|--",
+  "\\|--",
+  "//--",
+  "\\\\--",
+  "-|\\",
+  "-|/",
+  "-\\\\",
+  "-//",
+  "/|-",
+  "\\|-",
+  "//-",
+  "\\\\-"
+];
+var OTHER_STATEMENT = /^(?:(?:loop|rect|opt|alt|else|par|par_over|and|critical|option|break|end|box|activate|deactivate|destroy|autonumber)\b|(?:links?|properties|details)(?=[ \t]+[^/\\+()<>:\n,;\s-])|title:?\s)/i;
+var ACCESSIBLE_TEXT = /^acc(?:Title|Descr)\s*:/i;
+var ACCESSIBLE_BLOCK = /^accDescr\s*\{/i;
+var PARTICIPANT = /^(?:create\s+)?(?:participant|actor)\b\s*(.*)$/is;
+var ALIASED = /^([^\s@]+?\s*(?:@\{.*\})?)\s+as\s+(.*)$/is;
+var CONFIGURED = /^(.*?)\s*@\{(.*)\}\s*$/s;
+var CONFIG_ALIAS = /["']?\balias["']?\s*:\s*(?:"([^"]*)"|'([^']*)')/;
+var NOTE = /^note\s+(?:left of|right of|over)\s+([^:]+):(.*)$/is;
+var ENTITIES = {
+  amp: "&",
+  apos: "'",
+  gt: ">",
+  lt: "<",
+  nbsp: " ",
+  quot: '"'
+};
+var hideEntities = (line) => line.replace(/#(\w+);/g, "\uE000$1\uE001");
+var showEntities = (text) => text.replace(/\uE000(\w+)\uE001/g, (_2, code2) => {
+  const point = /^\d+$/.test(code2) ? Number(code2) : void 0;
+  return point === void 0 ? ENTITIES[code2] ?? `#${code2};` : point <= 1114111 ? String.fromCodePoint(point) : "\uFFFD";
+});
+var words = (raw) => showEntities(
+  raw.trim().replace(/^:?(?:no)?wrap:/, "").replace(/<br\s*\/?>/gi, " ")
+).replace(/\s+/g, " ").trim();
+var statementsOf = (lines) => {
+  const statements = [];
+  let inDescription = false;
+  let open3;
+  for (const { line, offset } of lines) {
+    if (inDescription) {
+      inDescription = !line.includes("}");
+      continue;
+    }
+    const whole = open3 === void 0 ? { line, offset } : { line: `${open3.line} ${line}`, offset: open3.offset };
+    if (/@\{[^}]*$/.test(whole.line)) {
+      open3 = whole;
+      continue;
+    }
+    open3 = void 0;
+    const code2 = hideEntities(whole.line).replace(/^\s*%.*$/, "").replace(/#.*$/, "");
+    for (const part of code2.split(";")) {
+      const statement = part.trim();
+      if (ACCESSIBLE_BLOCK.test(statement)) {
+        inDescription = !code2.includes("}");
+        break;
+      }
+      if (ACCESSIBLE_TEXT.test(statement)) break;
+      if (statement !== "")
+        statements.push({ line: statement, offset: whole.offset });
+    }
+  }
+  return statements;
+};
+var readParticipant = (declared) => {
+  const aliased = ALIASED.exec(declared);
+  const head = aliased?.[1] ?? declared;
+  const configured = CONFIGURED.exec(head);
+  const inConfig = CONFIG_ALIAS.exec(configured?.[2] ?? "");
+  const label = aliased?.[2] ?? inConfig?.[1] ?? inConfig?.[2];
+  return {
+    id: showEntities((configured?.[1] ?? head).trim()),
+    ...label === void 0 ? {} : { label: words(label) }
+  };
+};
+var readEnds = (head) => {
+  let at2 = -1;
+  let arrow = "";
+  for (const candidate of ARROWS) {
+    const found = head.indexOf(candidate, 1);
+    if (found !== -1 && (at2 === -1 || found < at2 || found === at2 && candidate.length > arrow.length)) {
+      at2 = found;
+      arrow = candidate;
+    }
+  }
+  if (at2 === -1) return void 0;
+  const from = head.slice(0, at2).replace(/\(\)\s*$/, "").trim();
+  const to = head.slice(at2 + arrow.length).replace(/^\s*(?:\(\)|[+-])\s*/, "").trim();
+  return from === "" || to === "" ? void 0 : { from: showEntities(from), to: showEntities(to) };
+};
+var readSequence = (lines) => {
+  const labels = /* @__PURE__ */ new Map();
+  const messages = [];
+  const notes = [];
+  const mention = (id) => {
+    if (!labels.has(id)) labels.set(id, id);
+  };
+  const body = lines.map(({ line, offset }, i) => ({
+    line: i === 0 ? line.replace(/^\s*sequenceDiagram\b/, "") : line,
+    offset
+  }));
+  for (const { line, offset } of statementsOf(body)) {
+    const declared = PARTICIPANT.exec(line)?.[1];
+    if (declared !== void 0) {
+      const { id, label } = readParticipant(declared.trim());
+      if (id === "") continue;
+      if (label === void 0) mention(id);
+      else labels.set(id, label);
+      continue;
+    }
+    const note = NOTE.exec(line);
+    if (note !== null) {
+      const over = (note[1] ?? "").split(",").map((id) => showEntities(id.trim()));
+      over.forEach(mention);
+      notes.push({
+        n: notes.length + 1,
+        over,
+        text: words(note[2] ?? ""),
+        offset
+      });
+      continue;
+    }
+    const colon = line.indexOf(":");
+    if (colon === -1 || OTHER_STATEMENT.test(line)) continue;
+    const ends = readEnds(line.slice(0, colon));
+    if (ends === void 0) continue;
+    mention(ends.from);
+    mention(ends.to);
+    messages.push({
+      n: messages.length + 1,
+      ...ends,
+      text: words(line.slice(colon + 1)),
+      offset
+    });
+  }
+  return {
+    participants: [...labels].map(([id, label]) => ({ id, label })),
+    messages,
+    notes
+  };
+};
+
+// packages/format/src/walkthrough/mermaid.ts
+var LINKABLE_DIAGRAMS = [
+  "flowchart",
+  "graph",
+  "classDiagram",
+  "stateDiagram",
+  "stateDiagram-v2"
+];
+var SEQUENCE_DIAGRAM = "sequenceDiagram";
+var COMMENTABLE_DIAGRAMS = [
+  ...LINKABLE_DIAGRAMS,
+  SEQUENCE_DIAGRAM,
+  ...Object.keys(BOX_READERS)
+];
+var boxWord = (type) => type === SEQUENCE_DIAGRAM ? "participant" : type === "erDiagram" ? "entity" : "node";
+var messageText = (diagram, message) => {
+  const name = (id) => diagram.nodes.find((node2) => node2.id === id)?.label ?? id;
+  return `${name(message.from)} \u2192 ${name(message.to)}${message.text === "" ? "" : `: ${message.text}`}`;
+};
+var FLOWCHART_RESERVED_IDS = [
+  "graph",
+  "flowchart",
+  "subgraph",
+  "end",
+  "style",
+  "linkStyle",
+  "classDef",
+  "class",
+  "interpolate"
+];
+var FLOWCHART_BARE_RESERVED_IDS = [
+  "click",
+  "call",
+  "href"
+];
+var FLOWCHART_STATEMENT = /^\s*(?:(?:classDef|linkStyle|style|class|click|subgraph|direction)\s+(?![-=.&<~])|acc(?:Title|Descr)\s*[:{]|end\s*;?\s*$)/;
+var EDGE_TEXT = /(?:--|==|-\.)\s(.*?)(?:-->|---|==>|===|\.->|-\.-)/g;
+var RESERVED = new RegExp(
+  `(?<![\\w.])(?<!\\w-)(${FLOWCHART_RESERVED_IDS.join("|")})(?!\\w)|(?<![\\w.])(?<!\\w-)(${FLOWCHART_BARE_RESERVED_IDS.join("|")})(?![\\w.]|-\\w|\\s*[[({>])`,
+  "g"
+);
+var reservedIdsOf = (line, offset) => {
+  const code2 = line.replace(/%%.*$/, "");
+  if (FLOWCHART_STATEMENT.test(code2)) return [];
+  const nodes = code2.replace(/"[^"]*"/g, " ").replace(/@\{[^}]*\}/g, " ").replace(SHAPED_NODE, "$1[] ").replace(/\|[^|]*\|/g, " ").replace(EDGE_TEXT, " --> ").replace(/:::[\w-]+/g, " ");
+  return [...nodes.matchAll(RESERVED)].map((match) => {
+    const keyword = match[1] ?? match[2] ?? "";
+    const rest = /^[\w.-]*/.exec(
+      nodes.slice((match.index ?? 0) + keyword.length)
+    );
+    const id = keyword + (rest?.[0] ?? "").replace(/-+$/, "");
+    return { id, keyword, offset };
+  });
+};
+var CLICK = /^\s*click\s+(\S+)\s*(.*)$/;
+var QUOTED = /^"([^"]*)"\s*/;
+var TARGETS = /^(?:_blank|_self|_parent|_top)\s*$/;
+var DIRECTIVE = /%%\{.*?\}%%/;
+var KEYWORDS = /* @__PURE__ */ new Set([
+  "flowchart",
+  "graph",
+  "subgraph",
+  "end",
+  "style",
+  "classDef",
+  "class",
+  "linkStyle",
+  "click",
+  "direction",
+  "TB",
+  "TD",
+  "BT",
+  "RL",
+  "LR",
+  "state",
+  "note",
+  "as",
+  "classDiagram",
+  "stateDiagram",
+  "stateDiagram-v2"
+]);
+var SHAPED_NODE = /(?<![\w-])([A-Za-z][\w-]*)\s*(\[\[|\[\(|\(\[|\(\(|\{\{|\[\/|\[\\|\[|\(|\{|>)(.*?)(\]\]|\)\]|\]\)|\)\)|\}\}|\/\]|\\\]|\]|\)|\})/g;
+var WORD = /(?<![\w-])([A-Za-z][\w]*(?:-(?!-)[\w]+)*)(?![\w])/g;
+var readClick = (line, offset) => {
+  const match = CLICK.exec(line);
+  if (match === null) return void 0;
+  const node2 = match[1] ?? "";
+  let rest = (match[2] ?? "").replace(/^href\s+/, "");
+  if (/^call\s/.test(rest) || /^[A-Za-z_$][\w$]*(\s|$|\()/.test(rest))
+    return { kind: "callback" };
+  const ref = QUOTED.exec(rest);
+  if (ref === null) return { kind: "bad" };
+  rest = rest.slice(ref[0].length);
+  const tooltip = QUOTED.exec(rest);
+  if (tooltip !== null) rest = rest.slice(tooltip[0].length);
+  if (rest !== "" && !TARGETS.test(rest)) return { kind: "bad" };
+  return {
+    kind: "link",
+    click: {
+      node: node2,
+      ref: ref[1] ?? "",
+      ...tooltip === null ? {} : { tooltip: tooltip[1] ?? "" },
+      offset
+    }
+  };
+};
+var cleanLabel = (label) => label.trim().replace(/^"(.*)"$/, "$1").trim();
+var scanNodes = (lines) => {
+  const nodes = /* @__PURE__ */ new Map();
+  for (const line of lines) {
+    const code2 = line.replace(/%%.*$/, "");
+    if (/^\s*(classDef|linkStyle|style)\s/.test(code2)) continue;
+    for (const match of code2.matchAll(SHAPED_NODE)) {
+      const id = match[1] ?? "";
+      if (!KEYWORDS.has(id) && !nodes.has(id))
+        nodes.set(id, cleanLabel(match[3] ?? "") || id);
+    }
+    const withoutLabels = code2.replace(SHAPED_NODE, "$1").replace(/\|[^|]*\|/g, " ").replace(/"[^"]*"/g, " ").replace(/:.*$/, "");
+    for (const match of withoutLabels.matchAll(WORD)) {
+      const id = match[1] ?? "";
+      if (!KEYWORDS.has(id) && !nodes.has(id)) nodes.set(id, id);
+    }
+  }
+  return [...nodes].map(([id, label]) => ({ id, label }));
+};
+var parseDiagram = (source) => {
+  const lines = source.split("\n");
+  const clicks = [];
+  const callbacks = [];
+  const badClicks = [];
+  const directives = [];
+  const kept = [];
+  const keptAt = [];
+  const keep = (line, offset) => {
+    kept.push(line);
+    keptAt.push(offset);
+  };
+  lines.forEach((line, offset) => {
+    const click = readClick(line, offset);
+    if (click?.kind === "link") clicks.push(click.click);
+    else if (click?.kind === "callback") callbacks.push(offset);
+    else if (click?.kind === "bad") badClicks.push(offset);
+    if (click !== void 0) return;
+    if (DIRECTIVE.test(line)) {
+      directives.push(offset);
+      const rest = line.replace(/%%\{.*?\}%%/g, "");
+      if (rest.trim() !== "") keep(rest, offset);
+      return;
+    }
+    keep(line, offset);
+  });
+  const first = kept.find((line) => line.trim() !== "" && !line.trim().startsWith("%%")) ?? "";
+  const type = first.trim().split(/[\s;]+/)[0] ?? "";
+  const start = kept.indexOf(first);
+  const body = kept.slice(start + 1);
+  const withoutDirectives = lines.map(
+    (line) => line.replace(/%%\{.*?\}%%/g, "")
+  );
+  const header2 = withoutDirectives.indexOf(first);
+  const reservedIds = type === "flowchart" || type === "graph" ? withoutDirectives.flatMap(
+    (line, offset) => offset <= header2 || readClick(line, offset) !== void 0 ? [] : reservedIdsOf(line, offset)
+  ) : [];
+  const sequence = type === SEQUENCE_DIAGRAM ? readSequence(
+    kept.slice(start).map((line, i) => ({ line, offset: keptAt[start + i] ?? 0 }))
+  ) : void 0;
+  const boxes = Object.hasOwn(BOX_READERS, type) ? BOX_READERS[type] : void 0;
+  return {
+    type,
+    linkable: LINKABLE_DIAGRAMS.includes(type),
+    commentable: COMMENTABLE_DIAGRAMS.includes(type),
+    source: kept.join("\n"),
+    sourceLines: keptAt,
+    nodes: sequence?.participants ?? boxes?.(body.filter((line) => !/^\s*%%/.test(line))) ?? scanNodes(body),
+    messages: sequence?.messages ?? [],
+    notes: sequence?.notes ?? [],
+    clicks,
+    callbacks,
+    badClicks,
+    reservedIds,
+    directives,
+    chars: source.length
+  };
+};
 
 // packages/format/src/index/unresolved.ts
 var unresolved = (reason, suggestions) => err({
@@ -5469,6 +6002,7 @@ var fileTargetRefs = (file2) => [
 ];
 
 // packages/format/src/index/resolve.ts
+var capital = (word) => word.charAt(0).toUpperCase() + word.slice(1);
 var resolveSpec = (source, ref) => {
   const specs = source.openspec?.specs ?? [];
   const spec = specs.find((s) => s.capability === ref.capability);
@@ -5602,7 +6136,7 @@ var resolveWalk = (source, ref) => {
   const node2 = block.diagram.nodes.find((n) => n.id === ref.node);
   if (node2 === void 0)
     return unresolved(
-      `no node ${ref.node} in that diagram`,
+      `no ${boxWord(block.diagram.type)} ${ref.node} in that diagram`,
       closest(
         ref.node,
         block.diagram.nodes.map((n) => n.id)
@@ -5611,7 +6145,7 @@ var resolveWalk = (source, ref) => {
   return ok({
     ref: formatReference(ref),
     kind: "node",
-    label: `Node '${node2.label}'`,
+    label: `${capital(boxWord(block.diagram.type))} '${node2.label}'`,
     text: node2.label
   });
 };
@@ -5623,6 +6157,8 @@ var walkHolder = (source, ref) => {
   const stepLabel = step.heading === "" ? "the intro" : `'${step.heading}'`;
   return {
     items: block.items,
+    rows: block.rows,
+    ...block.diagram === void 0 ? {} : { diagram: block.diagram },
     of: `block ${block.n} of ${stepLabel}`,
     where: `block ${block.n} of step ${step.slug}`,
     noun: "Item"
@@ -5634,6 +6170,7 @@ var specHolder = (source, ref) => {
   if (ref.scenario === void 0)
     return {
       items: requirement.items,
+      rows: requirement.rows,
       of: `requirement '${requirement.name}'`,
       where: `requirement '${requirement.name}'`,
       noun: "Item"
@@ -5641,6 +6178,7 @@ var specHolder = (source, ref) => {
   const scenario = requirement.scenarios.find((s) => s.slug === ref.scenario);
   return scenario === void 0 ? void 0 : {
     items: scenario.items,
+    rows: scenario.rows,
     of: `scenario '${scenario.name}'`,
     where: `scenario '${scenario.name}'`,
     noun: "Step"
@@ -5652,6 +6190,7 @@ var openSpecHolder = (source, ref, target) => {
   if (target.kind === "document")
     return {
       items: doc.items,
+      rows: doc.rows,
       of: `the ${doc.name}`,
       where: `the ${doc.name} before its first heading`,
       noun: "Item"
@@ -5659,30 +6198,72 @@ var openSpecHolder = (source, ref, target) => {
   const held = target.kind === "task" ? source.openspec?.tasks.find((t) => t.number === ref.anchor) : doc.sections.find((s) => s.shortAnchor === ref.anchor) ?? doc.sections.find((s) => s.slug === ref.anchor);
   if (held === void 0) return void 0;
   const name = "number" in held ? `task ${held.number}` : `'${held.heading}'`;
-  return { items: held.items, of: name, where: name, noun: "Item" };
+  return {
+    items: held.items,
+    rows: held.rows,
+    of: name,
+    where: name,
+    noun: "Item"
+  };
 };
 var holderOf = (source, ref, target) => ref.kind === "walk" ? walkHolder(source, ref) : ref.kind === "spec" ? specHolder(source, ref) : openSpecHolder(source, ref, target);
-var countItems = (n) => `${n} item${n === 1 ? "" : "s"}`;
+var countOf = (n, noun) => `${n} ${noun}${n === 1 ? "" : "s"}`;
+var heldBy = (source, parent) => {
+  const target = resolveParsed(source, void 0, parent);
+  if (!target.ok) return target;
+  const canonical = parseTarget(target.value.ref);
+  const holder = canonical.ok ? holderOf(source, canonical.value, target.value) : void 0;
+  return holder === void 0 || !canonical.ok ? unresolved(`${target.value.label} has no list items`) : ok({ parent: canonical.value, holder });
+};
+var partTexts = (holder, kind) => {
+  const { rows, diagram } = holder;
+  if (kind === "row") return rows;
+  if (diagram === void 0) return [];
+  return kind === "message" ? diagram.messages.map((message) => {
+    const text = messageText(diagram, message);
+    return { name: text, text };
+  }) : diagram.notes.map(({ text }) => ({ name: text, text }));
+};
+var resolvePart = (source, ref, part) => {
+  const { part: _part, ...bare } = ref;
+  const held = heldBy(source, bare);
+  if (!held.ok) return held;
+  const { parent, holder } = held.value;
+  if (part.kind !== "row" && holder.diagram?.type !== SEQUENCE_DIAGRAM)
+    return unresolved(
+      `${holder.where} is not a sequence diagram: it has no ${part.kind}s`
+    );
+  const parts = partTexts(holder, part.kind);
+  const found = parts[part.n - 1];
+  if (found === void 0)
+    return unresolved(
+      `${holder.where} has ${countOf(parts.length, part.kind)}`
+    );
+  const name = found.name === "" ? "" : ` '${found.name}'`;
+  return ok({
+    ref: formatReference({ ...parent, part }),
+    kind: part.kind,
+    label: `${capital(part.kind)} ${part.n}${name} of ${holder.of}`,
+    text: found.text
+  });
+};
 var resolveItem = (source, ref, path2) => {
   const { item: _item, ...bare } = ref;
-  const parent = resolveParsed(source, void 0, bare);
-  if (!parent.ok) return parent;
-  const canonical = parseTarget(parent.value.ref);
-  const holder = canonical.ok ? holderOf(source, canonical.value, parent.value) : void 0;
-  if (holder === void 0 || !canonical.ok)
-    return unresolved(`${parent.value.label} has no list items`);
+  const held = heldBy(source, bare);
+  if (!held.ok) return held;
+  const { parent, holder } = held.value;
   let items = holder.items;
   for (let depth = 0; depth < path2.length; depth++) {
     const n = path2[depth] ?? 0;
     if (items[n - 1] === void 0) {
       const within = depth === 0 ? holder.where : `item ${itemNumber(path2.slice(0, depth))} of ${holder.where}`;
-      return unresolved(`${within} has ${countItems(items.length)}`);
+      return unresolved(`${within} has ${countOf(items.length, "item")}`);
     }
     items = items[n - 1]?.items ?? [];
   }
   const item = itemAt(holder.items, path2);
   return ok({
-    ref: formatReference({ ...canonical.value, item: path2 }),
+    ref: formatReference({ ...parent, item: path2 }),
     kind: "item",
     label: `${holder.noun} ${itemNumber(path2)} of ${holder.of}`,
     text: item.text,
@@ -5724,7 +6305,11 @@ var resolve = (source, parts, text) => {
   const parsed = parseTarget(text);
   if (!parsed.ok) return err(parsed.error);
   const ref = parsed.value;
-  return (ref.kind === "walk" || ref.kind === "spec" || ref.kind === "openspec") && ref.item !== void 0 ? resolveItem(source, ref, ref.item) : resolveParsed(source, parts, ref);
+  if (ref.kind === "walk" || ref.kind === "spec" || ref.kind === "openspec") {
+    if (ref.item !== void 0) return resolveItem(source, ref, ref.item);
+    if (ref.part !== void 0) return resolvePart(source, ref, ref.part);
+  }
+  return resolveParsed(source, parts, ref);
 };
 var locateReference = (source, text) => {
   const found = resolve(source, void 0, text);
@@ -9767,7 +10352,7 @@ function handleIntersectionResults(result, left, right) {
   const unrecKeys = /* @__PURE__ */ new Map();
   let unrecIssue;
   const keyIssues = /* @__PURE__ */ new Map();
-  const collect2 = (iss, side) => {
+  const collect3 = (iss, side) => {
     let keys;
     if (iss.code === "unrecognized_keys" && !iss.path?.length) {
       unrecIssue ?? (unrecIssue = iss);
@@ -9788,11 +10373,11 @@ function handleIntersectionResults(result, left, right) {
     return true;
   };
   for (const iss of left.issues) {
-    if (!collect2(iss, "l"))
+    if (!collect3(iss, "l"))
       result.issues.push(iss);
   }
   for (const iss of right.issues) {
-    if (!collect2(iss, "r"))
+    if (!collect3(iss, "r"))
       result.issues.push(iss);
   }
   const bothKeys = [...unrecKeys].filter(([, f]) => f.l && f.r).map(([k]) => k);
@@ -25642,6 +26227,55 @@ var sha256Hex = (bytes) => {
   return [...h].map((word) => word.toString(16).padStart(8, "0")).join("");
 };
 
+// packages/format/src/markdown/rows.ts
+var collect2 = (tokens, into, tasks) => {
+  for (const { token, line } of tokens) {
+    if (token.type === "table") {
+      token.rows.forEach((cells, i) => {
+        const texts = cells.map(cellText);
+        into.push({
+          n: into.length + 1,
+          name: (texts[0] ?? "").trim(),
+          text: texts.join("	"),
+          line: line + 2 + i
+        });
+      });
+    } else if (token.type === "blockquote") {
+      const quote = token;
+      collect2(childLines(quote.text, quote.tokens, line), into, tasks);
+    } else if (token.type === "list" && !isOptionList(token)) {
+      for (const { item, line: at2 } of itemLines(token, line)) {
+        const task = tasks !== void 0 && item.task ? TASK_LINE.exec(item.text) : null;
+        const children = childLines(item.text, item.tokens, at2);
+        if (task === null) {
+          collect2(children, into, tasks);
+          continue;
+        }
+        const own2 = [];
+        collect2(children, own2, tasks);
+        tasks?.push({ number: task[1] ?? "", rows: own2 });
+      }
+    }
+  }
+};
+var rowsOfTokens = (tokens, settings = {}) => {
+  const rows = [];
+  const tasks = [];
+  collect2(tokens, rows, settings.tasks === true ? tasks : void 0);
+  return { rows, tasks };
+};
+var tableRows = (markdown, settings = {}) => {
+  const offset = (settings.line ?? 1) - 1;
+  return rowsOfTokens(
+    lexLines(markdown).map(({ token, line }) => ({
+      token,
+      line: line + offset
+    })),
+    settings
+  ).rows;
+};
+var taskRows = (markdown) => rowsOfTokens(lexLines(markdown), { tasks: true }).tasks;
+
 // packages/format/src/openspec/parse.ts
 var headingsOf = (lines) => {
   const headings = [];
@@ -25669,6 +26303,7 @@ var headingsOf = (lines) => {
 };
 var textOfLines = (lines, from, to) => lexLines(lines.slice(from, to).join("\n")).map(({ token }) => plainText(token).trim()).filter((part) => part !== "").join("\n");
 var itemsOfLines = (lines, from, to, settings = {}) => listItems(lines.slice(from, to).join("\n"), { ...settings, line: from + 1 });
+var rowsOfLines = (lines, from, to, settings = {}) => tableRows(lines.slice(from, to).join("\n"), { ...settings, line: from + 1 });
 var optionsOf = (options) => options === void 0 ? {} : { options };
 var itemsAndOptions = (found) => ({
   items: found.items,
@@ -25689,18 +26324,13 @@ var parseOpenSpecDoc = (name, source) => {
   const slugOf = uniqueSlugs();
   const tasks = name === "tasks";
   const optionIssues = [];
-  const preamble = itemsOfLines(lines, 0, headings[0]?.index ?? lines.length, {
-    tasks
-  });
+  const preambleEnd = headings[0]?.index ?? lines.length;
+  const preamble = itemsOfLines(lines, 0, preambleEnd, { tasks });
   optionIssues.push(...preamble.issues);
   const sections = headings.map((heading, at2) => {
     const shortAnchor = name === "design" ? designShortAnchor(heading.text) : void 0;
-    const own2 = itemsOfLines(
-      lines,
-      heading.index + 1,
-      ownEnd(headings, at2, lines.length),
-      { tasks }
-    );
+    const bodyEnd = ownEnd(headings, at2, lines.length);
+    const own2 = itemsOfLines(lines, heading.index + 1, bodyEnd, { tasks });
     optionIssues.push(...own2.issues);
     return {
       slug: slugOf(heading.text),
@@ -25713,7 +26343,8 @@ var parseOpenSpecDoc = (name, source) => {
         heading.index,
         endOf(headings, at2, lines.length)
       ),
-      ...itemsAndOptions(own2)
+      ...itemsAndOptions(own2),
+      rows: rowsOfLines(lines, heading.index + 1, bodyEnd, { tasks })
     };
   });
   const file2 = `openspec/${name}.md`;
@@ -25728,12 +26359,16 @@ var parseOpenSpecDoc = (name, source) => {
     links: docLinks(source, file2, placeOf2),
     source,
     ...itemsAndOptions(preamble),
+    rows: rowsOfLines(lines, 0, preambleEnd, { tasks }),
     optionIssues
   };
 };
 var parseTasks = (source) => {
   const under = new Map(
     [...listItems(source, { tasks: true }).tasks].reverse().map((task) => [task.number, task])
+  );
+  const rowsUnder = new Map(
+    [...taskRows(source)].reverse().map((task) => [task.number, task.rows])
   );
   return source.split("\n").flatMap((line, index) => {
     const match = /^\s*[-*]\s+\[([ xX])\]\s+(\d+(?:\.\d+)*)\.?\s+(.*)$/.exec(
@@ -25746,6 +26381,7 @@ var parseTasks = (source) => {
         done: match[1] !== " ",
         line: index + 1,
         items: under.get(match[2] ?? "")?.items ?? [],
+        rows: rowsUnder.get(match[2] ?? "") ?? [],
         ...optionsOf(under.get(match[2] ?? "")?.options)
       }
     ];
@@ -25771,17 +26407,16 @@ var parseDeltaSpec = (capability, source) => {
       const scenario = h.depth === 4 && h.index > heading.index && h.index < end ? /^Scenario:\s*(.+)$/.exec(h.text) : null;
       if (scenario === null) return [];
       const name2 = (scenario[1] ?? "").trim();
-      const steps = itemsOfLines(
-        lines,
-        h.index + 1,
-        Math.min(end, ownEnd(headings, index, lines.length)),
-        { options: false }
-      );
+      const bodyEnd2 = Math.min(end, ownEnd(headings, index, lines.length));
+      const steps = itemsOfLines(lines, h.index + 1, bodyEnd2, {
+        options: false
+      });
       optionIssues.push(...steps.issues);
       return [
         {
           slug: scenarioSlug(name2),
           items: steps.items,
+          rows: rowsOfLines(lines, h.index + 1, bodyEnd2),
           name: name2,
           line: h.line,
           text: textOfLines(
@@ -25793,11 +26428,8 @@ var parseDeltaSpec = (capability, source) => {
       ];
     });
     const name = (requirement[1] ?? "").trim();
-    const own2 = itemsOfLines(
-      lines,
-      heading.index + 1,
-      Math.min(end, ownEnd(headings, at2, lines.length))
-    );
+    const bodyEnd = Math.min(end, ownEnd(headings, at2, lines.length));
+    const own2 = itemsOfLines(lines, heading.index + 1, bodyEnd);
     optionIssues.push(...own2.issues);
     requirements.push({
       slug: requirementSlug(name),
@@ -25806,7 +26438,8 @@ var parseDeltaSpec = (capability, source) => {
       line: heading.line,
       text: textOfLines(lines, heading.index, end),
       scenarios,
-      ...itemsAndOptions(own2)
+      ...itemsAndOptions(own2),
+      rows: rowsOfLines(lines, heading.index + 1, bodyEnd)
     });
   });
   const file2 = `openspec/specs/${capability}/spec.md`;
@@ -26201,171 +26834,6 @@ var readBundleJson = (text) => {
   return parsed.success ? ok(parsed.data) : err(describeIssues(parsed.error.issues));
 };
 
-// packages/format/src/walkthrough/mermaid.ts
-var LINKABLE_DIAGRAMS = [
-  "flowchart",
-  "graph",
-  "classDiagram",
-  "stateDiagram",
-  "stateDiagram-v2"
-];
-var FLOWCHART_RESERVED_IDS = [
-  "graph",
-  "flowchart",
-  "subgraph",
-  "end",
-  "style",
-  "linkStyle",
-  "classDef",
-  "class",
-  "interpolate"
-];
-var FLOWCHART_BARE_RESERVED_IDS = [
-  "click",
-  "call",
-  "href"
-];
-var FLOWCHART_STATEMENT = /^\s*(?:(?:classDef|linkStyle|style|class|click|subgraph|direction)\s+(?![-=.&<~])|acc(?:Title|Descr)\s*[:{]|end\s*;?\s*$)/;
-var EDGE_TEXT = /(?:--|==|-\.)\s(.*?)(?:-->|---|==>|===|\.->|-\.-)/g;
-var RESERVED = new RegExp(
-  `(?<![\\w.])(?<!\\w-)(${FLOWCHART_RESERVED_IDS.join("|")})(?!\\w)|(?<![\\w.])(?<!\\w-)(${FLOWCHART_BARE_RESERVED_IDS.join("|")})(?![\\w.]|-\\w|\\s*[[({>])`,
-  "g"
-);
-var reservedIdsOf = (line, offset) => {
-  const code2 = line.replace(/%%.*$/, "");
-  if (FLOWCHART_STATEMENT.test(code2)) return [];
-  const nodes = code2.replace(/"[^"]*"/g, " ").replace(/@\{[^}]*\}/g, " ").replace(SHAPED_NODE, "$1[] ").replace(/\|[^|]*\|/g, " ").replace(EDGE_TEXT, " --> ").replace(/:::[\w-]+/g, " ");
-  return [...nodes.matchAll(RESERVED)].map((match) => {
-    const keyword = match[1] ?? match[2] ?? "";
-    const rest = /^[\w.-]*/.exec(
-      nodes.slice((match.index ?? 0) + keyword.length)
-    );
-    const id = keyword + (rest?.[0] ?? "").replace(/-+$/, "");
-    return { id, keyword, offset };
-  });
-};
-var CLICK = /^\s*click\s+(\S+)\s*(.*)$/;
-var QUOTED = /^"([^"]*)"\s*/;
-var TARGETS = /^(?:_blank|_self|_parent|_top)\s*$/;
-var DIRECTIVE = /%%\{.*?\}%%/;
-var KEYWORDS = /* @__PURE__ */ new Set([
-  "flowchart",
-  "graph",
-  "subgraph",
-  "end",
-  "style",
-  "classDef",
-  "class",
-  "linkStyle",
-  "click",
-  "direction",
-  "TB",
-  "TD",
-  "BT",
-  "RL",
-  "LR",
-  "state",
-  "note",
-  "as",
-  "classDiagram",
-  "stateDiagram",
-  "stateDiagram-v2"
-]);
-var SHAPED_NODE = /(?<![\w-])([A-Za-z][\w-]*)\s*(\[\[|\[\(|\(\[|\(\(|\{\{|\[\/|\[\\|\[|\(|\{|>)(.*?)(\]\]|\)\]|\]\)|\)\)|\}\}|\/\]|\\\]|\]|\)|\})/g;
-var WORD = /(?<![\w-])([A-Za-z][\w]*(?:-(?!-)[\w]+)*)(?![\w])/g;
-var readClick = (line, offset) => {
-  const match = CLICK.exec(line);
-  if (match === null) return void 0;
-  const node2 = match[1] ?? "";
-  let rest = (match[2] ?? "").replace(/^href\s+/, "");
-  if (/^call\s/.test(rest) || /^[A-Za-z_$][\w$]*(\s|$|\()/.test(rest))
-    return { kind: "callback" };
-  const ref = QUOTED.exec(rest);
-  if (ref === null) return { kind: "bad" };
-  rest = rest.slice(ref[0].length);
-  const tooltip = QUOTED.exec(rest);
-  if (tooltip !== null) rest = rest.slice(tooltip[0].length);
-  if (rest !== "" && !TARGETS.test(rest)) return { kind: "bad" };
-  return {
-    kind: "link",
-    click: {
-      node: node2,
-      ref: ref[1] ?? "",
-      ...tooltip === null ? {} : { tooltip: tooltip[1] ?? "" },
-      offset
-    }
-  };
-};
-var cleanLabel = (label) => label.trim().replace(/^"(.*)"$/, "$1").trim();
-var scanNodes = (lines) => {
-  const nodes = /* @__PURE__ */ new Map();
-  for (const line of lines) {
-    const code2 = line.replace(/%%.*$/, "");
-    if (/^\s*(classDef|linkStyle|style)\s/.test(code2)) continue;
-    for (const match of code2.matchAll(SHAPED_NODE)) {
-      const id = match[1] ?? "";
-      if (!KEYWORDS.has(id) && !nodes.has(id))
-        nodes.set(id, cleanLabel(match[3] ?? "") || id);
-    }
-    const withoutLabels = code2.replace(SHAPED_NODE, "$1").replace(/\|[^|]*\|/g, " ").replace(/"[^"]*"/g, " ").replace(/:.*$/, "");
-    for (const match of withoutLabels.matchAll(WORD)) {
-      const id = match[1] ?? "";
-      if (!KEYWORDS.has(id) && !nodes.has(id)) nodes.set(id, id);
-    }
-  }
-  return [...nodes].map(([id, label]) => ({ id, label }));
-};
-var parseDiagram = (source) => {
-  const lines = source.split("\n");
-  const clicks = [];
-  const callbacks = [];
-  const badClicks = [];
-  const directives = [];
-  const kept = [];
-  const keptAt = [];
-  const keep = (line, offset) => {
-    kept.push(line);
-    keptAt.push(offset);
-  };
-  lines.forEach((line, offset) => {
-    const click = readClick(line, offset);
-    if (click?.kind === "link") clicks.push(click.click);
-    else if (click?.kind === "callback") callbacks.push(offset);
-    else if (click?.kind === "bad") badClicks.push(offset);
-    if (click !== void 0) return;
-    if (DIRECTIVE.test(line)) {
-      directives.push(offset);
-      const rest = line.replace(/%%\{.*?\}%%/g, "");
-      if (rest.trim() !== "") keep(rest, offset);
-      return;
-    }
-    keep(line, offset);
-  });
-  const first = kept.find((line) => line.trim() !== "" && !line.trim().startsWith("%%")) ?? "";
-  const type = first.trim().split(/\s+/)[0] ?? "";
-  const body = kept.slice(kept.indexOf(first) + 1);
-  const withoutDirectives = lines.map(
-    (line) => line.replace(/%%\{.*?\}%%/g, "")
-  );
-  const header2 = withoutDirectives.indexOf(first);
-  const reservedIds = type === "flowchart" || type === "graph" ? withoutDirectives.flatMap(
-    (line, offset) => offset <= header2 || readClick(line, offset) !== void 0 ? [] : reservedIdsOf(line, offset)
-  ) : [];
-  return {
-    type,
-    linkable: LINKABLE_DIAGRAMS.includes(type),
-    source: kept.join("\n"),
-    sourceLines: keptAt,
-    nodes: scanNodes(body),
-    clicks,
-    callbacks,
-    badClicks,
-    reservedIds,
-    directives,
-    chars: source.length
-  };
-};
-
 // packages/format/src/walkthrough/parse.ts
 var INTRO_STEP = "intro";
 var kindOf = (token) => {
@@ -26456,6 +26924,7 @@ var parseWalkthrough = (text) => {
       text: plainText(token).trim(),
       html: hasHtml(token),
       items: items.items,
+      rows: rowsOfTokens([{ token, line }]).rows,
       ...items.options === void 0 ? {} : { options: items.options },
       ...kind === "diagram" ? { diagram: parseDiagram(token.text) } : {}
     });
@@ -26531,7 +27000,7 @@ var partsFromFiles = (files, patch) => {
 };
 
 // packages/format/src/index/types.ts
-var INDEX_VERSION = 4;
+var INDEX_VERSION = 5;
 var FILE_TARGET_KINDS = [
   "file-diff",
   "hunk",
@@ -26584,38 +27053,48 @@ var changedRuns = (file2) => {
   }
   return runs;
 };
-var withItems = (ref, items) => [
+var partRefs = (ref, kind, parts) => parts.map(({ n }) => `${ref}${formatPart({ kind, n })}`);
+var withItems = (ref, held) => [
   ref,
-  ...flatItems(items).map((item) => `${ref}${formatItem(item.path)}`)
+  ...flatItems(held.items).map((item) => `${ref}${formatItem(item.path)}`),
+  ...partRefs(ref, "row", held.rows)
 ];
+var nodeRef = (step, block, node2) => formatReference({ kind: "walk", step, block, node: node2 });
 var walkTargetRefs = (walkthrough) => (walkthrough?.steps ?? []).flatMap((step) => [
   `walk:${step.slug}`,
   ...step.blocks.flatMap((block) => [
-    ...withItems(`walk:${step.slug}/${block.n}`, block.items),
+    ...withItems(`walk:${step.slug}/${block.n}`, block),
     ...(block.diagram?.nodes ?? []).map(
-      (node2) => `walk:${step.slug}/${block.n}/${node2.id}`
+      (node2) => nodeRef(step.slug, block.n, node2.id)
+    ),
+    ...partRefs(
+      `walk:${step.slug}/${block.n}`,
+      "message",
+      block.diagram?.messages ?? []
+    ),
+    ...partRefs(
+      `walk:${step.slug}/${block.n}`,
+      "note",
+      block.diagram?.notes ?? []
     )
   ])
 ]);
 var openSpecTargetRefs = (openspec) => openspec === void 0 ? [] : [
   ...openspec.documents.flatMap((doc) => [
-    ...withItems(`openspec:${doc.name}`, doc.items),
+    ...withItems(`openspec:${doc.name}`, doc),
     ...doc.sections.flatMap(
-      (s) => withItems(
-        `openspec:${doc.name}#${s.shortAnchor ?? s.slug}`,
-        s.items
-      )
+      (s) => withItems(`openspec:${doc.name}#${s.shortAnchor ?? s.slug}`, s)
     )
   ]),
   ...openspec.tasks.flatMap(
-    (task) => withItems(`openspec:tasks#${task.number}`, task.items)
+    (task) => withItems(`openspec:tasks#${task.number}`, task)
   ),
   ...openspec.specs.flatMap((spec) => [
     `spec:${spec.capability}`,
     ...spec.requirements.flatMap((r) => [
-      ...withItems(`spec:${spec.capability}#${r.slug}`, r.items),
+      ...withItems(`spec:${spec.capability}#${r.slug}`, r),
       ...r.scenarios.flatMap(
-        (s) => withItems(`spec:${spec.capability}#${r.slug}/${s.slug}`, s.items)
+        (s) => withItems(`spec:${spec.capability}#${r.slug}/${s.slug}`, s)
       )
     ])
   ])
@@ -26636,7 +27115,7 @@ var madeRefs = (walkthrough, openspec) => {
       for (const click of block.diagram?.clicks ?? [])
         made.push({
           ref: click.ref,
-          place: `walk:${step.slug}/${block.n}/${click.node}`,
+          place: nodeRef(step.slug, block.n, click.node),
           file: "walkthrough.md",
           line: block.line + 1 + click.offset,
           via: "click"

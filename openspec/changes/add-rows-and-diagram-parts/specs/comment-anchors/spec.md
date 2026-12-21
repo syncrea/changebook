@@ -41,13 +41,14 @@ Markdown, and the bundle. An anchor SHALL never change after the comment is made
 ### Requirement: Anchors on rows, messages and notes follow by comparing the lists
 
 Placing an anchor on a table row, a message or a note SHALL first place its parent as for any target, then compare the
-parent's whole list in both versions in order. It SHALL answer `same` (or `moved` when the number changed) for the equal
-entry the comparison pairs it with; else `moved` for an equal entry elsewhere in that list, and for a row also in another
-table of the same document or step; else `changed` for the only row with the same first cell; else `changed` for the most
-similar unpaired entry with a word similarity of at least 0.6, one between the same neighbours first; else `changed` for
-the one new entry between unchanged neighbours; else `outdated`. A message SHALL be placed as `changed` only on a message
-that shares at least one end with it. An anchor SHALL NOT be placed by its number alone. Anchors on list items SHALL be
-placed as before.
+parent's whole list in both versions in order. It SHALL answer `same` (or `moved` when the number changed) for the
+equal entry the comparison pairs it with; else `moved` for an equal entry elsewhere in that list, and for a row also
+in another table of the same document or step when the earlier version had it nowhere else; else `changed` for the
+only row with the same first cell; else `changed` for the most similar unpaired entry with a word similarity of at
+least 0.6, one between the same neighbours first; else `changed` for the one new entry between unchanged neighbours;
+else `outdated`. A message SHALL be placed as `changed` only on a message that shares at least one end with it. An
+anchor SHALL NOT be placed by its number alone, nor on an entry that fits another entry of the earlier version better.
+Anchors on list items SHALL be placed as before.
 
 #### Scenario: A row inserted above
 
@@ -64,6 +65,11 @@ placed as before.
 - **WHEN** version 2 deletes the commented row and leaves the others
 - **THEN** the anchor is `outdated`, not placed on the next row
 
+#### Scenario: A deleted row beside a similar one
+
+- **WHEN** version 2 deletes the commented row and changes one word of a similar row
+- **THEN** the anchor is `outdated`, not placed on the similar row
+
 #### Scenario: The second of two equal messages
 
 - **WHEN** the commented message is the second "404" from the API to the page, and version 2 adds a message at the top
@@ -77,9 +83,9 @@ placed as before.
 ### Requirement: A participant is followed by its id, then by its name
 
 To compare messages and notes, the participants of two versions SHALL be paired by id, and those left over by the name
-they show when exactly one on each side has it. Messages whose words are equal and whose ends are paired SHALL be equal,
-whatever the participants are called. An anchor on a node SHALL follow its id in the block that continues its diagram,
-else its id in another diagram of the step, else the only node of that step with the same name.
+they show when exactly one on each side has it. Messages whose words are equal and whose ends are paired SHALL be
+equal, whatever the participants are called. An anchor on a node SHALL follow its id in the block that continues its
+diagram, else its id in another diagram of the step, else the only new node of that step with the same name.
 
 #### Scenario: A participant gets another name
 

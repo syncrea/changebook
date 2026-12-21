@@ -1,9 +1,8 @@
-import { diffWords } from 'diff';
-
 import {
   diffSide,
   findTouchedFile,
   readTarget,
+  type ItemParent,
   type ResolveSource,
 } from '../index/resolve.js';
 import type {
@@ -18,25 +17,20 @@ import {
   formatReference,
   parseTarget,
   type LineRange,
+  type PartPath,
   type Reference,
   type Side,
 } from '../references/parse.js';
 import { err, ok, type Result } from '../result.js';
-import type { Step } from '../walkthrough/parse.js';
-import {
-  QUOTE_CONTEXT,
-  type Anchor,
-  type PlacementResult,
-  type TextQuote,
-} from './schema.js';
+import { ITEM_SIMILARITY, wordSimilarity } from './follow.js';
+import { familyOf, placePart } from './place-part.js';
+import { placeWalk } from './place-walk.js';
+import { findEqual, type Placement, type PlaceSource } from './placement.js';
+import { QUOTE_CONTEXT, type Anchor, type TextQuote } from './schema.js';
 
+export { ITEM_SIMILARITY, wordSimilarity } from './follow.js';
+export type { Placement, PlaceSource } from './placement.js';
 export * from './schema.js';
-
-/** The answer of {@link placeAnchor}: the result and, unless outdated, the target in the later version. */
-export interface Placement {
-  readonly result: PlacementResult;
-  readonly target?: string;
-}
 
 /** Why an anchor cannot be made. */
 export interface AnchorProblem {
@@ -110,21 +104,6 @@ export const anchorPartsOf = (
   });
 };
 
-/** The share of words two texts have in common (jsdiff's `diffWords`): 1 for equal texts, 0 for nothing alike. */
-export const wordSimilarity = (a: string, b: string): number => {
-  const count = (text: string): number =>
-    text.split(/\s+/).filter((word) => word !== '').length;
-  const total = count(a) + count(b);
-  if (total === 0) return 1;
-  const common = diffWords(a, b)
-    .filter((part) => !part.added && !part.removed)
-    .reduce((sum, part) => sum + count(part.value), 0);
-  return (2 * common) / total;
-};
-
-/** How similar an item must be to be placed as `changed` (D3). */
-export const ITEM_SIMILARITY = 0.6;
-
 const sameOptions = (
   a: readonly Option[],
   b: readonly Option[] | undefined,
@@ -136,14 +115,6 @@ const sameOptions = (
 type ItemRef = Extract<Reference, { kind: 'walk' | 'spec' | 'openspec' }> & {
   readonly item: readonly number[];
 };
-
-/** The reference prefix of the document or step an item belongs to. */
-const familyOf = (ref: ItemRef): string =>
-  ref.kind === 'walk'
-    ? `walk:${ref.step}/`
-    : ref.kind === 'spec'
-      ? `spec:${ref.capability}#`
-      : `openspec:${ref.document}`;
 
 /** The item targets of a parent (`<parent>~…`), in document order. */
 const itemsUnder = (
@@ -352,193 +323,22 @@ const placeLines = (
     : { result: 'outdated' };
 };
 
-const sameKind = (target: Target, kind: Target['kind']): boolean =>
-  target.kind === kind;
-
-/** The most similar of some texts to a text, if at least {@link ITEM_SIMILARITY}; ties go to the first. */
-const mostSimilar = <T>(
-  text: string,
-  candidates: readonly T[],
-  textOf: (candidate: T) => string,
-): T | undefined => {
-  let best: T | undefined;
-  let bestScore = ITEM_SIMILARITY;
-  for (const candidate of candidates) {
-    const score = wordSimilarity(text, textOf(candidate));
-    if (score > bestScore || (best === undefined && score >= bestScore)) {
-      best = candidate;
-      bestScore = score;
-    }
-  }
-  return best;
-};
-
-/**
- * The step of a later version that continues a step (add-plan-phase D7): the same slug; else the step whose heading
- * is most similar to the old heading (at least {@link ITEM_SIMILARITY}); else the step holding the most blocks
- * with the old step's block texts.
- */
-const followStep = (
-  from: ResolveSource,
-  to: ResolveSource,
-  slug: string,
-): Step | undefined => {
-  const steps = to.walkthrough?.steps ?? [];
-  const same = steps.find((s) => s.slug === slug);
-  if (same !== undefined) return same;
-  const old = from.walkthrough?.steps.find((s) => s.slug === slug);
-  if (old === undefined) return undefined;
-  const similar = mostSimilar(
-    old.heading,
-    steps.filter((s) => s.heading !== ''),
-    (s) => s.heading,
-  );
-  if (similar !== undefined) return similar;
-  const texts = new Set(old.blocks.map((b) => b.text));
-  let best: Step | undefined;
-  let most = 0;
-  for (const step of steps) {
-    const equal = step.blocks.filter((b) => texts.has(b.text)).length;
-    if (equal > most) {
-      best = step;
-      most = equal;
-    }
-  }
-  return best;
-};
-
-type WalkRef = Extract<Reference, { kind: 'walk' }>;
-
-/** Places a diagram node: its id in the step that continues its step. */
-const placeNode = (
-  anchor: Anchor,
-  ref: WalkRef & { readonly node: string },
-  from: ResolveSource,
-  to: ResolveSource,
-): Placement => {
-  const step = followStep(from, to, ref.step);
-  const block = step?.blocks.find((b) =>
-    b.diagram?.nodes.some((n) => n.id === ref.node),
-  );
-  if (step === undefined || block === undefined) return { result: 'outdated' };
-  const target = `walk:${step.slug}/${block.n}/${ref.node}`;
-  const label = block.diagram?.nodes.find((n) => n.id === ref.node)?.label;
-  return {
-    result:
-      label === anchor.snapshot
-        ? target === anchor.target
-          ? 'same'
-          : 'moved'
-        : 'changed',
-    target,
-  };
-};
-
-/**
- * Places a walkthrough block (add-plan-phase D7) in the step that continues its step: equal text (`same` or
- * `moved`), else the most similar block of the same kind (`changed`), else the same number (`changed`), else equal
- * text in any step (`moved`), else `outdated`.
- */
-const placeBlock = (
-  anchor: Anchor,
-  ref: WalkRef & { readonly block: number },
-  from: ResolveSource,
-  to: PlaceSource,
-): Placement => {
-  const step = followStep(from, to, ref.step);
-  const blocks = step?.blocks ?? [];
-  const at = (n: number): string => `walk:${step?.slug ?? ref.step}/${n}`;
-  const nearest = <T extends { readonly n: number }>(
-    found: readonly T[],
-  ): T | undefined =>
-    found.reduce<T | undefined>(
-      (best, b) =>
-        best === undefined ||
-        Math.abs(b.n - ref.block) < Math.abs(best.n - ref.block)
-          ? b
-          : best,
-      undefined,
-    );
-  const equal = nearest(blocks.filter((b) => b.text === anchor.snapshot));
-  if (equal !== undefined)
-    return {
-      result: at(equal.n) === anchor.target ? 'same' : 'moved',
-      target: at(equal.n),
-    };
-  const kind = from.walkthrough?.steps.find((s) => s.slug === ref.step)?.blocks[
-    ref.block - 1
-  ]?.kind;
-  const similar = mostSimilar(
-    anchor.snapshot,
-    blocks.filter((b) => kind === undefined || b.kind === kind),
-    (b) => b.text,
-  );
-  if (similar !== undefined)
-    return { result: 'changed', target: at(similar.n) };
-  if (blocks[ref.block - 1] !== undefined)
-    return { result: 'changed', target: at(ref.block) };
-  return findEqual(anchor, ref, to.targets, 'block') ?? { result: 'outdated' };
-};
-
-/** Places a step: equal text anywhere, else the step that continues it (`changed`). */
-const placeStep = (
-  anchor: Anchor,
-  ref: WalkRef,
-  from: ResolveSource,
-  to: PlaceSource,
-): Placement => {
-  const equal = findEqual(anchor, ref, to.targets, 'step');
-  if (equal !== undefined) return equal;
-  const step = followStep(from, to, ref.step);
-  return step === undefined
-    ? { result: 'outdated' }
-    : { result: 'changed', target: `walk:${step.slug}` };
-};
-
 /** Places a walkthrough step, block or node, a spec, a section, a task: same, moved by equal text, changed, outdated. */
 const placeOther = (
   anchor: Anchor,
   ref: Reference,
-  from: ResolveSource,
+  from: PlaceSource,
   to: PlaceSource,
 ): Placement => {
+  if (ref.kind === 'walk') return placeWalk(anchor, ref, from, to);
   const here = readTarget(to, to.parts, anchor.target);
   if (here.ok && here.value.text === anchor.snapshot)
     return { result: 'same', target: here.value.ref };
-  if (ref.kind === 'walk')
-    return ref.node !== undefined
-      ? placeNode(anchor, { ...ref, node: ref.node }, from, to)
-      : ref.block !== undefined
-        ? placeBlock(anchor, { ...ref, block: ref.block }, from, to)
-        : placeStep(anchor, ref, from, to);
   if (here.ok) {
     const moved = findEqual(anchor, ref, to.targets, here.value.kind);
     return moved ?? { result: 'changed', target: here.value.ref };
   }
   return findEqualAnyKind(anchor, to.targets) ?? { result: 'outdated' };
-};
-
-/** A target of the same kind whose text equals the snapshot; a block in the same step first. */
-const findEqual = (
-  anchor: Anchor,
-  ref: Reference,
-  targets: readonly Target[],
-  kind: Target['kind'],
-): Placement | undefined => {
-  const equal = targets.filter(
-    (t) =>
-      sameKind(t, kind) &&
-      t.text === anchor.snapshot &&
-      t.ref !== anchor.target,
-  );
-  const sameStep =
-    ref.kind === 'walk'
-      ? equal.find((t) => t.ref.startsWith(`walk:${ref.step}/`))
-      : undefined;
-  const found = sameStep ?? equal[0];
-  return found === undefined
-    ? undefined
-    : { result: 'moved', target: found.ref };
 };
 
 const findEqualAnyKind = (
@@ -554,12 +354,6 @@ const findEqualAnyKind = (
     ? undefined
     : { result: 'moved', target: found.ref };
 };
-
-/**
- * What placing reads of a version (lean-version-index D4): its skeleton and the parts of the files
- * {@link placementFiles} names.
- */
-export type PlaceSource = VersionSource;
 
 /**
  * The files of the later version whose parts placing an anchor reads (lean-version-index D4): for a `patch:` or
@@ -581,10 +375,51 @@ export const placementFiles = (
   return ref.kind === 'code' && to.context.includes(ref.path) ? [ref.path] : [];
 };
 
+/** Places a table row, message or note: its parent as any target, then the part in what continues it. */
+const placeInParent = (
+  anchor: Anchor,
+  ref: ItemParent & { readonly part: PartPath },
+  from: PlaceSource,
+  to: PlaceSource,
+): Placement => {
+  const { part: _part, ...parent } = ref;
+  const target = formatReference(parent);
+  const old = readTarget(from, from.parts, target);
+  const placed = placeOther(
+    {
+      version: anchor.version,
+      target,
+      snapshot: old.ok ? old.value.text : '',
+    },
+    parent,
+    from,
+    to,
+  );
+  return placePart(anchor, ref, placed.target, from, to);
+};
+
+/** Places a parsed target by its kind, before its quote and options are looked at. */
+const placeReference = (
+  anchor: Anchor,
+  ref: Reference,
+  from: PlaceSource,
+  to: PlaceSource,
+): Placement => {
+  if (ref.kind === 'patch' || ref.kind === 'code')
+    return ref.lines !== undefined
+      ? placeLines(anchor, ref as LineRef, from, to)
+      : placeFile(anchor, ref, from, to);
+  if ('item' in ref && ref.item !== undefined)
+    return placeItem(anchor, ref as ItemRef, from, to);
+  if ('part' in ref && ref.part !== undefined)
+    return placeInParent(anchor, { ...ref, part: ref.part }, from, to);
+  return placeOther(anchor, ref, from, to);
+};
+
 /**
  * Places an anchor of one version into a later one (add-bundle-format D13): `same`, `moved` (with the new
  * target), `changed` or `outdated`; a list item by its parent, then its text (add-list-items-and-quick-decisions
- * D3). A quote not found in the placed target, or options that differ from the placed target's, turn `same` and
+ * D3); a table row, message or note by its parent, then by comparing the lists (add-rows-and-diagram-parts D7). A quote not found in the placed target, or options that differ from the placed target's, turn `same` and
  * `moved` into `changed`. Pure and deterministic.
  */
 export const placeAnchor = (
@@ -594,15 +429,7 @@ export const placeAnchor = (
 ): Placement => {
   const parsed = parseTarget(anchor.target);
   if (!parsed.ok) return { result: 'outdated' };
-  const ref = parsed.value;
-  const placement =
-    (ref.kind === 'patch' || ref.kind === 'code') && ref.lines !== undefined
-      ? placeLines(anchor, ref as LineRef, from, to)
-      : ref.kind === 'patch' || ref.kind === 'code'
-        ? placeFile(anchor, ref, from, to)
-        : 'item' in ref && ref.item !== undefined
-          ? placeItem(anchor, ref as ItemRef, from, to)
-          : placeOther(anchor, ref, from, to);
+  const placement = placeReference(anchor, parsed.value, from, to);
   if (
     (placement.result === 'same' || placement.result === 'moved') &&
     placement.target !== undefined &&

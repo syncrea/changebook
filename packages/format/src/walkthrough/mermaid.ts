@@ -1,3 +1,10 @@
+import { BOX_READERS } from './boxes.js';
+import {
+  readSequence,
+  type DiagramMessage,
+  type DiagramNote,
+} from './sequence.js';
+
 /** A `click` line that links a node to a reference (add-bundle-format D9). */
 export interface DiagramClick {
   readonly node: string;
@@ -7,7 +14,7 @@ export interface DiagramClick {
   readonly offset: number;
 }
 
-/** A node the light scan found, with its label (its id when it has none). */
+/** A box of a diagram (a node, participant, entity, …), with its label (its id when it has none). */
 export interface DiagramNode {
   readonly id: string;
   readonly label: string;
@@ -26,13 +33,23 @@ export interface ReservedId {
 export interface Diagram {
   /** The diagram type: the first word of its first line (`flowchart`, `sequenceDiagram`, …). */
   readonly type: string;
-  /** Whether Mermaid renders this type's nodes with ids, so `click` lines can link them. */
+  /** Whether `click` lines can link this type's nodes. */
   readonly linkable: boolean;
+  /** Whether the parts of this type are places for comments: Mermaid's SVG names them (add-rows-and-diagram-parts D3). */
+  readonly commentable: boolean;
   /** The source without `click` lines and without `%%{ … }%%` directives: what the web hands to Mermaid. */
   readonly source: string;
   /** Per line of `source`, the 0-based line of the original source it comes from. */
   readonly sourceLines: readonly number[];
+  /**
+   * Its boxes: `walk:<step>/<block>/<id>`. For a type that is not {@link commentable} what a light scan makes of the
+   * source, which may be no boxes at all.
+   */
   readonly nodes: readonly DiagramNode[];
+  /** The messages of a sequence diagram, in source order; none for every other type. */
+  readonly messages: readonly DiagramMessage[];
+  /** The notes of a sequence diagram, in source order; none for every other type. */
+  readonly notes: readonly DiagramNote[];
   readonly clicks: readonly DiagramClick[];
   /** `click` lines that name a callback (refused), as 0-based line offsets. */
   readonly callbacks: readonly number[];
@@ -46,7 +63,7 @@ export interface Diagram {
   readonly chars: number;
 }
 
-/** Diagram types whose nodes Mermaid renders with ids. */
+/** Diagram types whose nodes Mermaid lets `click` lines link. */
 export const LINKABLE_DIAGRAMS: readonly string[] = [
   'flowchart',
   'graph',
@@ -54,6 +71,34 @@ export const LINKABLE_DIAGRAMS: readonly string[] = [
   'stateDiagram',
   'stateDiagram-v2',
 ];
+
+/** The diagram type with messages and notes. */
+export const SEQUENCE_DIAGRAM = 'sequenceDiagram';
+
+/** Diagram types whose parts are places for comments: Mermaid's SVG names them (add-rows-and-diagram-parts D3). */
+export const COMMENTABLE_DIAGRAMS: readonly string[] = [
+  ...LINKABLE_DIAGRAMS,
+  SEQUENCE_DIAGRAM,
+  ...Object.keys(BOX_READERS),
+];
+
+/** What a box of a diagram is called: `participant` in a sequence diagram, `entity` in an ER diagram, else `node`. */
+export const boxWord = (type: string): 'participant' | 'entity' | 'node' =>
+  type === SEQUENCE_DIAGRAM
+    ? 'participant'
+    : type === 'erDiagram'
+      ? 'entity'
+      : 'node';
+
+/** A message with both ends as they are drawn: `login page → API: signature` (a comment's snapshot, D4). */
+export const messageText = (
+  diagram: Pick<Diagram, 'nodes'>,
+  message: Pick<DiagramMessage, 'from' | 'to' | 'text'>,
+): string => {
+  const name = (id: string): string =>
+    diagram.nodes.find((node) => node.id === id)?.label ?? id;
+  return `${name(message.from)} → ${name(message.to)}${message.text === '' ? '' : `: ${message.text}`}`;
+};
 
 /**
  * Words a flowchart (`flowchart`, `graph`) cannot use as a node id, found by rendering
@@ -207,7 +252,7 @@ const scanNodes = (lines: readonly string[]): DiagramNode[] => {
   return [...nodes].map(([id, label]) => ({ id, label }));
 };
 
-/** Reads a Mermaid diagram's source: its type, nodes, `click` links, callbacks and directives. */
+/** Reads a Mermaid diagram's source: its type, boxes, messages, notes, `click` links, callbacks and directives. */
 export const parseDiagram = (source: string): Diagram => {
   const lines = source.split('\n');
   const clicks: DiagramClick[] = [];
@@ -237,8 +282,9 @@ export const parseDiagram = (source: string): Diagram => {
   const first =
     kept.find((line) => line.trim() !== '' && !line.trim().startsWith('%%')) ??
     '';
-  const type = first.trim().split(/\s+/)[0] ?? '';
-  const body = kept.slice(kept.indexOf(first) + 1);
+  const type = first.trim().split(/[\s;]+/)[0] ?? '';
+  const start = kept.indexOf(first);
+  const body = kept.slice(start + 1);
   const withoutDirectives = lines.map((line) =>
     line.replace(/%%\{.*?\}%%/g, ''),
   );
@@ -251,12 +297,29 @@ export const parseDiagram = (source: string): Diagram => {
             : reservedIdsOf(line, offset),
         )
       : [];
+  const sequence =
+    type === SEQUENCE_DIAGRAM
+      ? readSequence(
+          kept
+            .slice(start)
+            .map((line, i) => ({ line, offset: keptAt[start + i] ?? 0 })),
+        )
+      : undefined;
+  const boxes = Object.hasOwn(BOX_READERS, type)
+    ? BOX_READERS[type]
+    : undefined;
   return {
     type,
     linkable: LINKABLE_DIAGRAMS.includes(type),
+    commentable: COMMENTABLE_DIAGRAMS.includes(type),
     source: kept.join('\n'),
     sourceLines: keptAt,
-    nodes: scanNodes(body),
+    nodes:
+      sequence?.participants ??
+      boxes?.(body.filter((line) => !/^\s*%%/.test(line))) ??
+      scanNodes(body),
+    messages: sequence?.messages ?? [],
+    notes: sequence?.notes ?? [],
     clicks,
     callbacks,
     badClicks,

@@ -6,7 +6,7 @@ import type { BundleJson, ChangeKind } from '../schema/bundle.js';
 import type { Walkthrough } from '../walkthrough/parse.js';
 
 /** The version of the indexer: the server rebuilds stored indexes when it changes. */
-export const INDEX_VERSION = 4;
+export const INDEX_VERSION = 5;
 
 /** What a target is. */
 export type TargetKind =
@@ -26,6 +26,9 @@ export type TargetKind =
   | 'block'
   | 'node'
   | 'item'
+  | 'row'
+  | 'message'
+  | 'note'
   | 'asset';
 
 /**
@@ -162,7 +165,7 @@ export interface VersionIndex {
   readonly contextFiles: readonly ContextFile[];
   /** The paths under `assets/`, without the folder. */
   readonly assets: readonly string[];
-  /** The targets that are not files (steps, blocks, nodes, items, specs, documents, tasks, assets, `bundle`), with their text. */
+  /** The targets that are not files (steps, blocks, nodes, items, rows, messages, notes, specs, documents, tasks, assets, `bundle`), with their text. */
   readonly targets: readonly Target[];
   readonly refs: readonly RefUse[];
   /** Per target (canonical reference), the places that refer to it or into it. */

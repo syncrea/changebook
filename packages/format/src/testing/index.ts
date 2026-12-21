@@ -23,3 +23,15 @@ export {
   type ExpectedItem,
   type ItemFixtureCase,
 } from './items-fixture.js';
+export {
+  ROW_FIXTURE,
+  type ExpectedRow,
+  type RowFixtureCase,
+} from './rows-fixture.js';
+export {
+  BOX_FIXTURE,
+  DIAGRAM_FIXTURE,
+  SEQUENCE_FIXTURE,
+  type DiagramFixtureCase,
+  type ExpectedMessage,
+} from './diagram-fixture.js';

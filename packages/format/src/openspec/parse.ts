@@ -11,6 +11,7 @@ import {
   plainText,
   type MarkdownLink,
 } from '../markdown/lex.js';
+import { tableRows, taskRows, type TableRow } from '../markdown/rows.js';
 import { designShortAnchor, slug, uniqueSlugs } from '../slug.js';
 
 /** A heading of an OpenSpec document and the text under it, up to the next heading of its depth or higher. */
@@ -25,6 +26,8 @@ export interface Section {
   readonly text: string;
   /** The list items of its own body, up to the next heading of any depth (D2). */
   readonly items: readonly ListItem[];
+  /** The table rows of the same text. */
+  readonly rows: readonly TableRow[];
   /** The options of a top-level option list in its own body: it is a decision. */
   readonly options?: readonly Option[];
 }
@@ -43,6 +46,8 @@ export interface Task {
   readonly line: number;
   /** The list items nested under it. */
   readonly items: readonly ListItem[];
+  /** The table rows of the same text. */
+  readonly rows: readonly TableRow[];
   readonly options?: readonly Option[];
 }
 
@@ -56,6 +61,8 @@ export interface OpenSpecDoc {
   readonly source: string;
   /** The list items of the text before its first heading. */
   readonly items: readonly ListItem[];
+  /** The table rows of the same text. */
+  readonly rows: readonly TableRow[];
   readonly options?: readonly Option[];
   /** What is wrong with its option lists (the checks report them). */
   readonly optionIssues: readonly OptionIssue[];
@@ -72,6 +79,8 @@ export interface Scenario {
   readonly text: string;
   /** Its steps (`- **WHEN** …`) and any other items of its body; a scenario has no options. */
   readonly items: readonly ListItem[];
+  /** The table rows of the same text. */
+  readonly rows: readonly TableRow[];
 }
 
 /** A requirement of a delta spec. */
@@ -84,6 +93,8 @@ export interface Requirement {
   readonly scenarios: readonly Scenario[];
   /** The list items of its own text, before its first scenario. */
   readonly items: readonly ListItem[];
+  /** The table rows of the same text. */
+  readonly rows: readonly TableRow[];
   readonly options?: readonly Option[];
 }
 
@@ -155,6 +166,15 @@ const itemsOfLines = (
 ): MarkdownItems =>
   listItems(lines.slice(from, to).join('\n'), { ...settings, line: from + 1 });
 
+/** The table rows of lines `from` (inclusive) to `to` (exclusive). */
+const rowsOfLines = (
+  lines: readonly string[],
+  from: number,
+  to: number,
+  settings: { readonly tasks?: boolean } = {},
+): readonly TableRow[] =>
+  tableRows(lines.slice(from, to).join('\n'), { ...settings, line: from + 1 });
+
 const optionsOf = (
   options: readonly Option[] | undefined,
 ): { options?: readonly Option[] } =>
@@ -207,19 +227,14 @@ export const parseOpenSpecDoc = (
   const slugOf = uniqueSlugs();
   const tasks = name === 'tasks';
   const optionIssues: OptionIssue[] = [];
-  const preamble = itemsOfLines(lines, 0, headings[0]?.index ?? lines.length, {
-    tasks,
-  });
+  const preambleEnd = headings[0]?.index ?? lines.length;
+  const preamble = itemsOfLines(lines, 0, preambleEnd, { tasks });
   optionIssues.push(...preamble.issues);
   const sections = headings.map((heading, at): Section => {
     const shortAnchor =
       name === 'design' ? designShortAnchor(heading.text) : undefined;
-    const own = itemsOfLines(
-      lines,
-      heading.index + 1,
-      ownEnd(headings, at, lines.length),
-      { tasks },
-    );
+    const bodyEnd = ownEnd(headings, at, lines.length);
+    const own = itemsOfLines(lines, heading.index + 1, bodyEnd, { tasks });
     optionIssues.push(...own.issues);
     return {
       slug: slugOf(heading.text),
@@ -233,6 +248,7 @@ export const parseOpenSpecDoc = (
         endOf(headings, at, lines.length),
       ),
       ...itemsAndOptions(own),
+      rows: rowsOfLines(lines, heading.index + 1, bodyEnd, { tasks }),
     };
   });
   const file = `openspec/${name}.md`;
@@ -249,6 +265,7 @@ export const parseOpenSpecDoc = (
     links: docLinks(source, file, placeOf),
     source,
     ...itemsAndOptions(preamble),
+    rows: rowsOfLines(lines, 0, preambleEnd, { tasks }),
     optionIssues,
   };
 };
@@ -259,6 +276,11 @@ export const parseTasks = (source: string): readonly Task[] => {
     [...listItems(source, { tasks: true }).tasks]
       .reverse()
       .map((task) => [task.number, task] as const),
+  );
+  const rowsUnder = new Map(
+    [...taskRows(source)]
+      .reverse()
+      .map((task) => [task.number, task.rows] as const),
   );
   return source.split('\n').flatMap((line, index) => {
     const match = /^\s*[-*]\s+\[([ xX])\]\s+(\d+(?:\.\d+)*)\.?\s+(.*)$/.exec(
@@ -273,6 +295,7 @@ export const parseTasks = (source: string): readonly Task[] => {
             done: match[1] !== ' ',
             line: index + 1,
             items: under.get(match[2] ?? '')?.items ?? [],
+            rows: rowsUnder.get(match[2] ?? '') ?? [],
             ...optionsOf(under.get(match[2] ?? '')?.options),
           },
         ];
@@ -311,17 +334,16 @@ export const parseDeltaSpec = (
           : null;
       if (scenario === null) return [];
       const name = (scenario[1] ?? '').trim();
-      const steps = itemsOfLines(
-        lines,
-        h.index + 1,
-        Math.min(end, ownEnd(headings, index, lines.length)),
-        { options: false },
-      );
+      const bodyEnd = Math.min(end, ownEnd(headings, index, lines.length));
+      const steps = itemsOfLines(lines, h.index + 1, bodyEnd, {
+        options: false,
+      });
       optionIssues.push(...steps.issues);
       return [
         {
           slug: scenarioSlug(name),
           items: steps.items,
+          rows: rowsOfLines(lines, h.index + 1, bodyEnd),
           name,
           line: h.line,
           text: textOfLines(
@@ -333,11 +355,8 @@ export const parseDeltaSpec = (
       ];
     });
     const name = (requirement[1] ?? '').trim();
-    const own = itemsOfLines(
-      lines,
-      heading.index + 1,
-      Math.min(end, ownEnd(headings, at, lines.length)),
-    );
+    const bodyEnd = Math.min(end, ownEnd(headings, at, lines.length));
+    const own = itemsOfLines(lines, heading.index + 1, bodyEnd);
     optionIssues.push(...own.issues);
     requirements.push({
       slug: requirementSlug(name),
@@ -347,6 +366,7 @@ export const parseDeltaSpec = (
       text: textOfLines(lines, heading.index, end),
       scenarios,
       ...itemsAndOptions(own),
+      rows: rowsOfLines(lines, heading.index + 1, bodyEnd),
     });
   });
   const file = `openspec/specs/${capability}/spec.md`;

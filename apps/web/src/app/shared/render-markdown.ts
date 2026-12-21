@@ -530,6 +530,8 @@ export const sanitizeSvg = (svg: string): DocumentFragment =>
       FORBID_TAGS: ['foreignObject', 'script', 'a', 'use', 'image'],
       FORBID_ATTR: ['href', 'xlink:href'],
       ALLOW_DATA_ATTR: false,
+      // Mermaid's names of a sequence diagram's parts (add-rows-and-diagram-parts D5).
+      ADD_ATTR: ['data-et', 'data-id', 'data-from', 'data-to'],
       RETURN_DOM_FRAGMENT: true,
     }),
   );

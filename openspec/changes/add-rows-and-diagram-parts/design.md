@@ -124,13 +124,14 @@ reference that resolved in a stored bundle still resolves; the web marks nothing
 ### D4 A small reader for sequence diagrams
 
 `src/walkthrough/sequence.ts` reads the source line by line, without Mermaid (the format has no dependency on it, and the
-server and the CLI need the same answer). A message is `{ n, from, to, text, line }`, a note `{ n, over, text, line }`.
+server and the CLI need the same answer). A message is `{ n, from, to, text, offset }` (`text`: its words), a note
+`{ n, over, text, offset }`; `offset` is the line in the diagram's source, as for `click` lines.
 A prototype of about 40 lines was compared with Mermaid's own parser and with the SVG in nine sources (aliases, all
 arrows, activations, `create` and `destroy`, `box`, nested frames, `autonumber`, links, participant types, umlauts, ids
 with spaces): participants, names, messages and their order were equal in all nine. It has to know these rules:
 
 - `;` ends a statement like a new line, also on the first line. `#35;` and `#lt;` are characters, any other `#` starts a
-  comment. `%%` is a comment only at the start of a line; inside a message it is text.
+  comment up to the end of the line. `%%` is a comment only at the start of a line; inside a message it is text.
 - An id with a space cannot have an alias: Mermaid reads `participant Le Client as Mr Client` as one long id.
 - A participant that is never declared exists from its first message or note on.
 - `wrap:` at the start of the words is not a word. `<br/>` is a space.
@@ -169,7 +170,8 @@ changes the SVG fails there. In the browser the rule of step 3 protects what the
 ### D6 Box ids can hold any character
 
 A box id in a reference is `[A-Za-z][A-Za-z0-9_-]*` today. Participants and entities are named `1`, `Müller`, `a.b` or
-`Delivery Address`. The id becomes percent-encoded like a path, with `/` and `~` encoded too:
+`Delivery Address`. The id becomes one percent-encoded segment (`encodeNode`): letters, digits, `_`, `-` and `.`
+stay, everything else is encoded:
 `walk:data/1/Delivery%20Address`. Ids of today are written as before. The readers of flowcharts, class and state
 diagrams do not change.
 
@@ -205,6 +207,17 @@ What a prototype gave for the cases asked about:
 | deleted                                                   | `outdated` | `outdated`                     |
 | deleted, and the next one rewritten                       | `outdated` |                                |
 
+Three things keep a comment off a wrong row (found while building):
+
+- A new row that fits **another** old one better is not taken: it is equal to that one, has its first cell, or is more
+  similar to it. Without this, a deleted row would hand its comment to a similar row that was only reworded.
+- Rule 2 looks into other tables only when the earlier version had the row nowhere else. An equal row that was already
+  there is another row.
+- Rule 5 needs at least one neighbour that still stands. The only row of a table, fully rewritten, is `outdated`.
+
+"One end is still the same" does not look at the direction: a message that was turned round is `changed`, not `outdated`.
+When the placed block holds no table (or no messages) at all, the only block of the step that does is taken instead.
+
 The rules live in one pure function, `follow(old, at, new, how)`, in `packages/format/src/anchors/follow.ts`. List items
 keep `placeItem` untouched, so no existing comment moves.
 
@@ -217,7 +230,11 @@ To compare messages, the participants of both versions are paired first: by id, 
 
 A comment on a box itself: the block that continues its diagram, then the id in it; else the id in any diagram of the step
 (as today); else, new, the only box with the same name (`moved`); else `outdated`. The new step also helps boxes of flowcharts, which are `outdated` today when their id
-changes. It finds more; it never moves a comment that was found before.
+changes. "The only box with the same name" means a new one: a box that was there before with the same name is another box.
+
+The block comes first even when the old reference still resolves. When a diagram with a box of the same id is put above
+the commented one, the comment now stays with its own diagram; until now it went to the new one. Otherwise no comment that
+was found before is placed elsewhere.
 
 ### D9 Index, compatibility
 
@@ -269,7 +286,7 @@ messages on the diagram.
 | -------------- | ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------ |
 | Web            | `Row 3 'Counter went down' · What the server refuses`                              | `Message 4 'signature'`; without words `Message 4, API → store`                            | `Participant 'API'`                                                |
 | `comments`     | `walkthrough step "What the server refuses", table 2, row 3 ("Counter went down")` | `walkthrough step "The browser signs", diagram 1, message 4 (login page → API: signature)` | `walkthrough step "The browser signs", diagram 1, participant API` |
-| `refs --items` | `walk:…/2~r3  Row 3 of block 2 of '…': Counter went down …`                        | `walk:…/1~m4  Message 4 of block 1 of '…': login page → API: signature`                    | listed without `--items`, like every box                           |
+| `refs --items` | `walk:…/2~r3  Row 3 'Counter went down' of block 2 of '…'`                         | `walk:…/1~m4  Message 4 'login page → API: signature' of block 1 of '…'`                   | listed without `--items`, like every box                           |
 
 `changebook refs` leaves rows, messages and notes out unless `--items` is given, as list items: there are many. The
 skill's diagram table gets a column "Can be commented on", and one sentence says to put one point in one row.

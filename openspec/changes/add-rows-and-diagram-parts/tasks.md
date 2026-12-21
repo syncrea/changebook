@@ -23,30 +23,30 @@ The owner approved the plan: all five other kinds of boxes come now (1.5, 3.3), 
 
 ## 1. Format: the contract (groundwork; `packages/format`)
 
-- [ ] 1.1 `src/references/parse.ts`: `part?: { kind, n }` with `~r`, `~m`, `~n` (D1) where the grammar allows it; box ids
+- [x] 1.1 `src/references/parse.ts`: `part?: { kind, n }` with `~r`, `~m`, `~n` (D1) where the grammar allows it; box ids
       percent-encoded (D6); `formatReference` writes both; the reasons of `bad-reference`. Verify: every row of D1's
       table and the scenarios of "One grammar for references", round trips, and `patch:notes~r3` stays a path.
-- [ ] 1.2 `src/markdown/rows.ts` (new): `tableRows(markdown)` → `{ n, name, text, line }` (D2), tables in quotes and list
+- [x] 1.2 `src/markdown/rows.ts` (new): `tableRows(markdown)` → `{ n, name, text, line }` (D2), tables in quotes and list
       items included. `src/testing/rows-fixture.ts` (exported like `testing/items`): two tables around a list, a table in a
       quote and one in a list item, an empty first cell, a table with a header only. Verify: specs on the fixture; the
       `ITEM_FIXTURE` specs pass unchanged.
-- [ ] 1.3 `src/walkthrough/parse.ts` and `src/openspec/parse.ts` give `rows` to blocks, documents, sections, tasks,
+- [x] 1.3 `src/walkthrough/parse.ts` and `src/openspec/parse.ts` give `rows` to blocks, documents, sections, tasks,
       requirements and scenarios (own text only; rows under a task are the task's). Verify: specs for each.
-- [ ] 1.4 `src/walkthrough/sequence.ts` (new): the reader of D4 (`participants`, `messages`, `notes`).
+- [x] 1.4 `src/walkthrough/sequence.ts` (new): the reader of D4 (`participants`, `messages`, `notes`).
       `src/testing/diagram-fixture.ts` (exported): the nine sources of D4 with their participants, names, messages and
       notes. Verify: specs on the fixture, one test per rule of D4's list.
-- [ ] 1.5 `src/walkthrough/boxes.ts` (new): the readers of ER, C4, architecture, requirement, kanban and block diagrams, one
+- [x] 1.5 `src/walkthrough/boxes.ts` (new): the readers of ER, C4, architecture, requirement, kanban and block diagrams, one
       small function each; sources for each in the fixture. `src/walkthrough/mermaid.ts`: `COMMENTABLE_DIAGRAMS`,
       `Diagram.commentable`, `messages`, `notes`; the reader chosen by kind; flowchart, class, state and all other kinds
       as today. Verify: the existing specs of `mermaid.ts` pass unchanged; a sequence diagram has no node `every`.
-- [ ] 1.6 Index: `src/index/types.ts` (kinds `row`, `message`, `note`; `INDEX_VERSION` 5), `build.ts`, `resolve.ts` (labels of
+- [x] 1.6 Index: `src/index/types.ts` (kinds `row`, `message`, `note`; `INDEX_VERSION` 5), `build.ts`, `resolve.ts` (labels of
       D11, "has 4 rows", "has 7 messages"). Verify: the scenarios of "Every table row is a target" and "The parts of a
       diagram are targets"; a click line in a sequence diagram still warns.
-- [ ] 1.7 `src/anchors/follow.ts` (new): `follow(old, at, new, how)` with the rules of D7, over `diffArrays`. `src/anchors/anchor.ts`:
+- [x] 1.7 `src/anchors/follow.ts` (new): `follow(old, at, new, how)` with the rules of D7, over `diffArrays`. `src/anchors/anchor.ts`:
       rows, messages and notes placed by it after their parent; participants paired as in D8; `placeNode` prefers the
       continuing block and falls back to the name. `placeItem` stays untouched. Verify: one spec per row of both tables of D7,
       the scenarios of `comment-anchors`, and every existing anchor spec unchanged.
-- [ ] 1.8 `README.md` (the grammar, rows, diagram parts, what is commentable), `package.json` exports of the two fixtures. In
+- [x] 1.8 `README.md` (the grammar, rows, diagram parts, what is commentable), `package.json` exports of the two fixtures. In
       `apps/web/src/app/shared/render-markdown.ts` one line: `sanitizeSvg` keeps `data-et`, `data-id`, `data-from` and
       `data-to` (D5), so that groups 2 and 3 do not share the file.
       `npm run build && npm test && npm run typecheck && npm run lint` green; merged before groups 2 to 5 start.

@@ -7,6 +7,7 @@ import {
   type Option,
   type OptionIssue,
 } from '../markdown/items.js';
+import { rowsOfTokens, type TableRow } from '../markdown/rows.js';
 import { hasHtml, lexLines, linksOf, plainText } from '../markdown/lex.js';
 import { uniqueSlugs } from '../slug.js';
 import { parseDiagram, type Diagram } from './mermaid.js';
@@ -42,6 +43,8 @@ export interface Block {
   readonly diagram?: Diagram;
   /** Its list items (add-list-items-and-quick-decisions D2). */
   readonly items: readonly ListItem[];
+  /** The body rows of its tables (add-rows-and-diagram-parts D2). */
+  readonly rows: readonly TableRow[];
   /** The options of the option list right after it (or at the top of its quote): it is a decision. */
   readonly options?: readonly Option[];
 }
@@ -182,6 +185,7 @@ export const parseWalkthrough = (text: string): Walkthrough => {
       text: plainText(token).trim(),
       html: hasHtml(token),
       items: items.items,
+      rows: rowsOfTokens([{ token, line }]).rows,
       ...(items.options === undefined ? {} : { options: items.options }),
       ...(kind === 'diagram'
         ? { diagram: parseDiagram((token as Tokens.Code).text) }

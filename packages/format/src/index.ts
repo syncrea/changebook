@@ -42,6 +42,12 @@ export {
 export * from './index/types.js';
 export * from './limits.js';
 export * from './markdown/items.js';
+export {
+  tableRows,
+  taskRows,
+  type TableRow,
+  type TaskRows,
+} from './markdown/rows.js';
 export { OPTION_MARKER, plainText, type MarkdownLink } from './markdown/lex.js';
 export * from './openspec/parse.js';
 export * from './patch/apply.js';
@@ -53,3 +59,4 @@ export * from './schema/finding.js';
 export * from './slug.js';
 export * from './walkthrough/mermaid.js';
 export * from './walkthrough/parse.js';
+export type { DiagramMessage, DiagramNote } from './walkthrough/sequence.js';
