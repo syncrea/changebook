@@ -108,6 +108,44 @@ describe('the bundle store', () => {
     expect(again).toEqual(first);
   });
 
+  it('rebuilds an index of version 4 with its table rows, messages and notes, and stores it', async () => {
+    const layout = dataLayout(dir);
+    const files = buildBundle({
+      id: 'parts',
+      files: { 'src/a.ts': { after: 'new\n' } },
+      walkthrough:
+        '# Parts\n\n| Case | Answer |\n| --- | --- |\n| gone | 410 |\n\n```mermaid\nsequenceDiagram\n  P->>api: name\n  Note over P: once\n```\n',
+    });
+    await writeVersion('parts', 1, files);
+    // As the indexer of version 4 wrote it: the same skeleton, without what it did not know.
+    const { index: current } = indexBundle(files);
+    await writeFile(
+      layout.index('parts', 1),
+      JSON.stringify({
+        ...current,
+        indexVersion: 4,
+        targets: current.targets.filter(
+          (t) => !['row', 'message', 'note'].includes(t.kind),
+        ),
+      }),
+    );
+    const store = await openBundleStore(dir);
+
+    const index = await store.versionIndex('parts', 1);
+    expect(index?.indexVersion).toBe(INDEX_VERSION);
+    expect(index?.targets.map((t) => t.ref)).toEqual(
+      expect.arrayContaining([
+        'walk:intro/1~r1',
+        'walk:intro/2~m1',
+        'walk:intro/2~n1',
+      ]),
+    );
+    const stored = JSON.parse(
+      await readFile(layout.index('parts', 1), 'utf8'),
+    ) as VersionIndex;
+    expect(stored).toEqual(index);
+  });
+
   it('rebuilds an index of version 3 as a skeleton and stores it', async () => {
     const layout = dataLayout(dir);
     await writeVersion('hello', 1, loadExample('hello-bundle'));

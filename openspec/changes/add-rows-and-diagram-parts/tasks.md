@@ -87,7 +87,7 @@ The owner approved the plan: all five other kinds of boxes come now (1.5, 3.3), 
 - [x] 4.2 `packages/cli/src/commands/refs.ts`: rows, messages and notes only with `--items`; the help text of the flag. Verify:
       the scenario "Rows and messages".
 - [x] 4.3 `npx nx build cli` (the committed `plugin/bin/changebook`).
-- [ ] 4.4 `apps/api`, specs only: a stored index of version 4 is rebuilt; a comment on `~r3`, `~m4` and an encoded entity is
+- [x] 4.4 `apps/api`, specs only: a stored index of version 4 is rebuilt; a comment on `~r3`, `~m4` and an encoded entity is
       stored with the right snapshot; it is placed over three versions; an old log with comments on items and boxes gives
       the same places as before.
 
