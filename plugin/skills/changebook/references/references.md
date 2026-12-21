@@ -17,7 +17,8 @@ changebook refs openspec                 # proposal and design headings, decisio
 changebook refs walk                     # your own steps, blocks and diagram nodes
 changebook refs code --file src/guard.ts # every line of a file at the bundle's head, touched or not
 changebook refs code --file src/guard.ts --match "export const guard"   # only the lines with that text
-changebook refs openspec --items         # list items too (left out by default: there are many), decisions marked
+changebook refs openspec --items         # list items (decisions marked) and table rows too: left out by default, there are many
+changebook refs walk --items             # the same for your steps, with the messages and notes of sequence diagrams
 changebook refs --json                   # the same as data
 ```
 
@@ -35,12 +36,14 @@ spec:greeting#greet-by-name   Requirement 'Greet by name'
 openspec:design#d1            D1 A missing value falls back
 ```
 
-With `--items`, every list item is listed after its parent, and an item you gave options marks them, the
-recommended one with `(*)`:
+With `--items`, every list item, row, message and note is listed after its parent, and an item you gave options marks
+them, the recommended one with `(*)`:
 
 ```
 openspec:design#open-questions~1  Item 1 of 'Open Questions': Should an empty name (--name "") fall back to the world too? · decision: Yes, fall back | No, greet the empty name
 walk:the-guard-checks-it/2~2.2    Item 2.2 of block 2 of 'The guard checks it': Should it trim the value? · decision: Trim it | Keep it as given (*)
+walk:what-the-server-refuses/2~r3  Row 3 'Counter went down' of block 2 of 'What the server refuses'
+walk:the-browser-signs/1~m4        Message 4 'login page → API: signature' of block 1 of 'The browser signs'
 ```
 
 `refs code` answers one line per line, `code:src/guard.ts#L12  export const guard = …`; it is how a plan finds the
@@ -73,6 +76,12 @@ is longer than what the sentence talks about.
 | `walk:the-guard-checks-it/3`                  | the step's third block (paragraph, list, diagram, …)                                  |
 | `walk:the-guard-checks-it/2/api`              | node `api` of the diagram that is the step's second block                             |
 | `walk:the-guard-checks-it/2~3`                | the third list item of that block (`~3.1`: the first item nested in it)               |
+| `walk:what-the-server-refuses/2~r3`           | the third table row of that block (the header does not count)                         |
+| `walk:the-browser-signs/1/api`                | the participant `api` of the sequence diagram that is the step's first block          |
+| `walk:the-browser-signs/1~m4`                 | the fourth message of that diagram                                                    |
+| `walk:the-browser-signs/1~n1`                 | its first note                                                                        |
+| `walk:the-data/1/Delivery%20Address`          | the entity `Delivery Address` of an ER diagram                                        |
+| `openspec:design#context~r5`                  | the fifth table row in the design's "Context"                                         |
 | `openspec:design#open-questions~2`            | the second top-level list item of the design's "Open Questions"                       |
 | `openspec:proposal~1`                         | the first list item before the proposal's first heading                               |
 | `openspec:tasks#2.3~1`                        | the first list item nested under task 2.3                                             |
@@ -86,6 +95,10 @@ counted through the whole body (two lists of 3 and 2 items give `~1`…`~5`), by
 ordered list shows; task lines and option lines are never items. Mostly comments use them; link one from the story
 only when a sentence really is about that item.
 
+**Table rows** (`~r<n>`) follow the same targets, counted from table to table, tables in list items included (never
+`~3~r2`). **Messages** (`~m<n>`) and **notes** (`~n<n>`) follow a block that is a sequence diagram, counted in source
+order. Link to these three even more rarely than to items: older servers do not resolve them.
+
 Which to use:
 
 - **`patch:`** for what the change did. The reader sees the diff with your sentence beside it.
@@ -98,7 +111,8 @@ Which to use:
 
 ## Rules
 
-- Paths with a space, `#`, `?`, `%` or parentheses are percent-encoded: `%20`, `%23`, `%3F`, `%25`, `%28`/`%29`.
+- Paths with a space, `#`, `?`, `%` or parentheses are percent-encoded: `%20`, `%23`, `%3F`, `%25`, `%28`/`%29`. So are
+  box ids (`Delivery%20Address`): copy them from `changebook refs walk`.
 - Other links may only be `https:`, `http:` or `mailto:`. Relative links and `#heading` links are errors; write a
   heading link as `walk:`.
 - No raw HTML in the walkthrough (it is shown as text).
@@ -115,7 +129,7 @@ flowchart LR
 
 - Two forms: `click <id> "<reference>" ["tooltip"]` and `click <id> href "<reference>" ["tooltip"]`.
 - Callback forms (`click id call fn()`, `click id fn`) are errors.
-- Links work in `flowchart`/`graph`, `classDiagram` and `stateDiagram-v2`. In other types (sequence diagrams) a
+- Links work in `flowchart`/`graph`, `classDiagram` and `stateDiagram-v2`. In other types (sequence, ER, …) a
   `click` line is a warning: link the parts in the text next to it instead.
 - The node id must appear in the diagram. Give nodes short ids (`guard`, `api`) and the words in the label.
 - No `%%{init: …}%%` directives: the web drops them (a warning).
