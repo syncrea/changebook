@@ -50,11 +50,11 @@ const BASE =
   'z-4 grid size-5.5 shrink-0 cursor-pointer place-items-center rounded-pin p-0 font-sans text-tag font-semibold leading-none transition-transform duration-(--app-press) ease-app';
 /** The pin's place, with the lift by 1px under the mouse. */
 const WHERE = {
-  /** At the top right of a block or card, in its side padding. */
+  /** At the top right of a block or card, in its side padding; the pane's is as narrow as a phone's. */
   float:
-    'absolute top-0.5 -right-9 max-phone:-top-3.5 max-phone:-right-2.5 hover:-translate-y-px',
-  /** Beside a table row, at the height of its first line; on phones on the row's right end, half in the margin. */
-  row: 'absolute top-1.5 -right-9 max-phone:top-1 max-phone:-right-3.5 hover:-translate-y-px',
+    'absolute top-0.5 -right-9 max-phone:-top-3.5 max-phone:-right-2.5 in-data-cb-composer-area:-top-3.5 in-data-cb-composer-area:-right-2.5 hover:-translate-y-px',
+  /** Beside a table row, at the height of its first line; on phones and in the pane on the row's right end, half in the margin. */
+  row: 'absolute top-1.5 -right-9 max-phone:top-1 max-phone:-right-3.5 in-data-cb-composer-area:top-1 in-data-cb-composer-area:-right-3.5 hover:-translate-y-px',
   /** In a slot the target gave (a diff line's code cell). */
   slot: 'relative size-5 hover:-translate-y-px',
   /** Over a diagram node: its middle on the corner of the node's box, so the lift counts from there. */

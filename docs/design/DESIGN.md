@@ -343,7 +343,7 @@ Quiet, compact, labelled with an icon and a word.
 ### Threads and Pins
 
 - **Pin:** pencil fill, white number; resolved pins go paper with an Edge ring and a check; draft pins go paper with a dashed pencil border.
-- **Where a pin sits:** in the side margin at the top of its block. A table row's pin sits there at the height of its row; on phones on the row's right end, half in the margin. A part of a diagram has it on its top right corner, where it stays when the diagram scrolls sideways. A participant drawn at the top and the bottom has one pin, at the top.
+- **Where a pin sits:** in the side margin at the top of its block. A table row's pin sits there at the height of its row; on phones, and in the pane, on the row's right end, half in the margin. A part of a diagram has it on its top right corner, where it stays when the diagram scrolls sideways. A participant drawn at the top and the bottom has one pin, at the top.
 - **Thread:** paper card, 10px corners, pop shadow when floating, a 1px shadow when docked in the diff; a pencil-tint badge for its state.
 - **Folded thread:** a Wash strip in the story showing an earlier remark and its answer; the remark's state is struck through in pencil, never erased.
 
