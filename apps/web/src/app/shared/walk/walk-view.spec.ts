@@ -6,6 +6,7 @@ import { versionOf } from '../../data/mock/mock-data';
 import { previewOf, PREVIEW_LINES } from './ref-preview';
 import {
   canonicalOf,
+  scrollToShow,
   stepInView,
   stepThreadsOf,
   stepViewsOf,
@@ -149,5 +150,15 @@ describe('previews of references', () => {
     expect(
       previewOf(example, loaded, 'patch:src/greet.ts#L4-L8')?.loading,
     ).toBeUndefined();
+  });
+});
+
+describe('the step in view stays in a long rail', () => {
+  const list = { top: 100, bottom: 500 };
+
+  it('scrolls only as far as the step and its neighbour need', () => {
+    expect(scrollToShow(list, { top: 300, bottom: 340 })).toBe(0);
+    expect(scrollToShow(list, { top: 600, bottom: 640 })).toBe(180);
+    expect(scrollToShow(list, { top: 40, bottom: 80 })).toBe(-100);
   });
 });

@@ -189,3 +189,19 @@ export const stepInView = (tops: readonly number[], line: number): number => {
   });
   return current;
 };
+
+/** What {@link scrollToShow} reads of an element's box. */
+interface Span {
+  readonly top: number;
+  readonly bottom: number;
+}
+
+/**
+ * How far a scrolling list must scroll so that `item` is in it with the next item visible too; 0 when it is.
+ */
+export const scrollToShow = (list: Span, item: Span): number => {
+  const air = item.bottom - item.top;
+  if (item.top - air < list.top) return item.top - air - list.top;
+  if (item.bottom + air > list.bottom) return item.bottom + air - list.bottom;
+  return 0;
+};
