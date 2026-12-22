@@ -47,16 +47,19 @@ export const pinGroupsOf = (
 };
 
 const BASE =
-  'z-4 grid size-5.5 shrink-0 cursor-pointer place-items-center rounded-pin p-0 font-sans text-tag font-semibold leading-none transition-transform duration-(--app-press) ease-app hover:-translate-y-px';
+  'z-4 grid size-5.5 shrink-0 cursor-pointer place-items-center rounded-pin p-0 font-sans text-tag font-semibold leading-none transition-transform duration-(--app-press) ease-app';
+/** The pin's place, with the lift by 1px under the mouse. */
 const WHERE = {
   /** At the top right of a block or card, in its side padding. */
-  float: 'absolute top-0.5 -right-9 max-phone:-top-3.5 max-phone:-right-2.5',
+  float:
+    'absolute top-0.5 -right-9 max-phone:-top-3.5 max-phone:-right-2.5 hover:-translate-y-px',
   /** Beside a table row, at the height of its first line; on phones on the row's right end, half in the margin. */
-  row: 'absolute top-1.5 -right-9 max-phone:top-1 max-phone:-right-3.5',
+  row: 'absolute top-1.5 -right-9 max-phone:top-1 max-phone:-right-3.5 hover:-translate-y-px',
   /** In a slot the target gave (a diff line's code cell). */
-  slot: 'relative size-5',
-  /** Over a diagram node: placed on the node's box. */
-  overlay: 'absolute -translate-x-1/2 -translate-y-1/2',
+  slot: 'relative size-5 hover:-translate-y-px',
+  /** Over a diagram node: its middle on the corner of the node's box, so the lift counts from there. */
+  overlay:
+    'absolute -translate-x-1/2 -translate-y-1/2 hover:-translate-y-[calc(50%+1px)]',
 } as const;
 
 const SVG = 'http://www.w3.org/2000/svg';
