@@ -37,6 +37,18 @@
       "import": "./src/testing/items-fixture.ts",
       "default": "./src/testing/items-fixture.ts"
     },
+    "./testing/rows": {
+      "@changebook/source": "./src/testing/rows-fixture.ts",
+      "types": "./src/testing/rows-fixture.ts",
+      "import": "./src/testing/rows-fixture.ts",
+      "default": "./src/testing/rows-fixture.ts"
+    },
+    "./testing/diagrams": {
+      "@changebook/source": "./src/testing/diagram-fixture.ts",
+      "types": "./src/testing/diagram-fixture.ts",
+      "import": "./src/testing/diagram-fixture.ts",
+      "default": "./src/testing/diagram-fixture.ts"
+    },
     "./package.json": "./package.json"
   },
   "nx": {

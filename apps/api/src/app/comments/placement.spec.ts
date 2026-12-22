@@ -137,4 +137,32 @@ describe('placing a thread along the versions', () => {
     ).toBe('same');
     expect(walk).toEqual([]);
   });
+
+  it('keeps a box with its own diagram when another one with the same box is put above it (add-rows-and-diagram-parts D8)', async () => {
+    const flow = (line: string) =>
+      `\`\`\`mermaid\nflowchart LR\n  ${line}\n\`\`\``;
+    const own = flow('api[The API] --> store[The store]');
+    const other = flow('page[The page] --> api[The API]');
+    const versions = [[own], [other, own], ['Both use it.', other, own]].map(
+      (blocks, i) =>
+        indexBundle(
+          buildBundle({
+            version: i + 1,
+            files: { 'src/a.ts': { after: 'a\n' } },
+            walkthrough: `# T\n\n## Guard\n\n${blocks.join('\n\n')}\n`,
+          }),
+        ),
+    );
+    const anchor = on(versions[0] as IndexedBundle, 'walk:guard/1/api');
+    const placer = createPlacer();
+    // Before this change it went to the box of the new diagram, `walk:guard/1/api`.
+    expect(await placer.place('c1', anchor, 2, versionsOf(versions))).toEqual({
+      result: 'moved',
+      target: 'walk:guard/2/api',
+    });
+    expect(await placer.place('c1', anchor, 3, versionsOf(versions))).toEqual({
+      result: 'moved',
+      target: 'walk:guard/3/api',
+    });
+  });
 });

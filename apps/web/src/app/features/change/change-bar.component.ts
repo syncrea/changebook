@@ -27,7 +27,8 @@ export interface TabItem {
  * Comment toggle with the drafts in the feedback at the right; it sticks to the top of the window, `--bar-h` high
  * (48 px; 44 px plus the safe area on phones), and every other sticky part sits below it. Once the header has
  * scrolled out (`revealed`) it shows the change's title and status on the left too, on laptops only (for the
- * eye: the header's `h1` stays the heading). The tabs and the toggle live here only, so they are one focus stop
+ * eye: the header's `h1` stays the heading), and, on phones too, a home link to the list of changes, since the app
+ * bar is out of reach. The tabs and the toggle live here only, so they are one focus stop
  * each, wherever the page is scrolled.
  */
 @Component({
@@ -46,6 +47,21 @@ export interface TabItem {
   },
   template: `
     <div class="flex h-full items-stretch">
+      <div
+        class="flex shrink-0 items-center overflow-hidden transition-[max-width,opacity,visibility] duration-(--app-move) ease-app"
+        [class]="
+          revealed() ? 'max-w-13 opacity-100' : 'invisible max-w-0 opacity-0'
+        "
+      >
+        <a
+          routerLink="/"
+          class="mr-2 grid size-8.5 place-items-center rounded-control text-graphite hover:bg-quiet hover:text-ink focus-visible:-outline-offset-2 max-phone:mr-0 max-phone:ml-1.5"
+          aria-label="All changes"
+          title="All changes"
+        >
+          <app-icon name="home" class="size-4" />
+        </a>
+      </div>
       <div
         class="flex min-w-0 shrink-0 items-center gap-2.5 overflow-hidden transition-[max-width,opacity] duration-(--app-move) ease-app max-phone:hidden"
         [class]="revealed() ? 'max-w-[34%] opacity-100' : 'max-w-0 opacity-0'"
@@ -141,7 +157,7 @@ export class ChangeBarComponent {
   readonly commenting = input(false);
   /** Draft comments in the feedback, not sent yet. */
   readonly drafts = input(0);
-  /** The header has scrolled out: the bar shows the title (laptops). */
+  /** The header has scrolled out: the bar shows the home link and the title (laptops). */
   readonly revealed = input(false);
 
   readonly commentToggle = output();

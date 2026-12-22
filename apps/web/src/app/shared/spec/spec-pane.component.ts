@@ -8,7 +8,9 @@ import {
   output,
 } from '@angular/core';
 import {
+  formatReference,
   locateReference,
+  parseTarget,
   type Reference,
   type VersionIndex,
 } from '@changebook/format';
@@ -37,12 +39,25 @@ export type SpecPaneBody =
   | { readonly kind: 'sections'; readonly sections: readonly SectionView[] }
   | { readonly kind: 'missing'; readonly reason: string };
 
+/** The place an item or a table row is in: its section, task, requirement or scenario; any other reference itself. */
+const holderOf = (reference: string): string => {
+  const parsed = parseTarget(reference);
+  if (
+    !parsed.ok ||
+    (parsed.value.kind !== 'spec' && parsed.value.kind !== 'openspec')
+  )
+    return reference;
+  const { item: _item, part: _part, ...holder } = parsed.value;
+  return formatReference(holder);
+};
+
 /** The body for a reference in a version's index (pure, for the pane and its spec). */
 export const specPaneBody = (
   index: VersionIndex,
   reference: string,
 ): SpecPaneBody => {
-  const target = locateReference(index, reference);
+  const asked = locateReference(index, reference);
+  const target = asked.ok ? locateReference(index, holderOf(reference)) : asked;
   if (!target.ok) return { kind: 'missing', reason: target.error.reason };
   const canonical = target.value.ref;
   const openspec = index.openspec;
@@ -100,6 +115,7 @@ export const specPaneBody = (
             [requirement]="requirement"
             [options]="options()"
             [lit]="lit()"
+            [openRef]="place()"
             (openReference)="openReference.emit($event)"
           />
         }
@@ -111,6 +127,7 @@ export const specPaneBody = (
               [section]="section"
               [options]="options()"
               [lit]="lit()"
+              [openRef]="place()"
               (openReference)="openReference.emit($event)"
             />
           }
@@ -149,6 +166,12 @@ export class SpecPaneComponent {
     };
   });
 
+  /** The referenced place as the index names it: an item or a table row takes the highlighter by it. */
+  readonly place = computed(() => {
+    const target = locateReference(this.index(), this.reference());
+    return target.ok ? target.value.ref : null;
+  });
+
   /** The scenario or task the reference points at: it takes the highlighter. */
   readonly lit = computed(() => {
     const target = locateReference(this.index(), this.reference());
@@ -160,10 +183,12 @@ export class SpecPaneComponent {
 
   constructor() {
     afterRenderEffect(() => {
-      const lit = this.lit();
-      if (lit === null) return;
+      const place = this.place();
+      // The start of a requirement, a section or a document is in view already.
+      if (place === null || (this.lit() === null && !place.includes('~')))
+        return;
       const element = this.#host.nativeElement.querySelector(
-        `[data-cb-target="${CSS.escape(lit)}"]`,
+        `[data-cb-target="${CSS.escape(place)}"]`,
       );
       if (typeof element?.scrollIntoView === 'function')
         element.scrollIntoView({ block: 'nearest' });

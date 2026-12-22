@@ -63,6 +63,11 @@ A fenced block with the info string `mermaid` is a diagram; its `click <id> "<re
 | `walk:the-guard-checks-it/3`                  | its third block                                                              |
 | `walk:the-guard-checks-it/2/api`              | node `api` of the diagram that is the step's second block                    |
 | `walk:the-guard-checks-it/2~3`                | the third list item of the step's second block (`~3.1`: the first in it)     |
+| `walk:the-guard-checks-it/3~r2`               | the second body row of the tables in the step's third block                  |
+| `walk:login/1~m4`                             | the fourth message of the sequence diagram that is the step's first block    |
+| `walk:login/1~n1`                             | its first note                                                               |
+| `walk:data/1/Delivery%20Address`              | the entity `Delivery Address` of an ER diagram                               |
+| `openspec:design#context~r5`                  | the fifth table row of the design's "Context"                                |
 | `openspec:design#open-questions~2`            | the second top-level list item of the design's "Open Questions"              |
 | `openspec:proposal~1`                         | the first list item before the proposal's first heading                      |
 | `openspec:tasks#2.3~1`                        | the first list item nested under task 2.3                                    |
@@ -80,6 +85,20 @@ heading of any depth; a requirement up to its first scenario), by position, not 
 nested items count inside their parent. Task lines of `tasks.md` and the lines of option lists are never items. An
 item's text is what a reader sees of it, nested items included, option lists left out. `listItems(markdown)` gives
 the tree; the numbering the web must agree with is `ITEM_FIXTURE` (`@changebook/format/testing/items`).
+
+**Table rows** (`~r<n>`) follow the same targets. The body rows of every table in the target's own body count on from
+table to table, apart from the list items, tables in quotes and list items included; a header row is no target, rows
+under a task are the task's. A row's text is its cells joined by tabs, its name the first cell. `tableRows(markdown)`
+and `taskRows(markdown)` give them; the web must agree with `ROW_FIXTURE` (`@changebook/format/testing/rows`).
+
+**Parts of diagrams**: whether `click` lines can link a kind's nodes (`linkable`) and whether its parts are places for
+comments (`commentable`, `COMMENTABLE_DIAGRAMS`) are two things. Flowchart, class and state diagrams are both.
+Commentable only are the participants (`/<id>`), messages (`~m<n>`) and notes (`~n<n>`) of a sequence diagram, counted
+in source order, the entities of an ER diagram, and the named boxes of C4, architecture (services), requirement, kanban
+and block diagrams. `parseDiagram` reads them without Mermaid (`nodes`, `messages`, `notes`); a message's text is
+`login page → API: signature` (`messageText`). `DIAGRAM_FIXTURE` (`@changebook/format/testing/diagrams`) holds what the
+readers and Mermaid's drawing must agree on. A box id is one segment, percent-encoded but for letters, digits, `_`, `-`
+and `.` (`encodeNode`); `patch:`, `code:` and `asset:` read `~r3` as part of the path.
 
 **Slugs**: `ß` → `ss`, NFKD, combining marks dropped, lowercase, every run outside `[a-z0-9]` → `-`, trimmed, empty →
 `section`; the second equal slug in a document gets `-2`, the third `-3`. Requirements slug the text after
@@ -135,7 +154,12 @@ decision, its options then (taken by the server with `anchorPartsOf`; `snapshotO
 parts of at most one file of `to`, the one `placementFiles(target, from, to)` names (none for targets that are not
 files, none of `from`); the caller loads it first, and placing without it throws. A list item
 is placed by its parent, then an item of equal text (nearest first, else elsewhere in the same document or step),
-then the most similar item (word similarity at least 0.6) or the same path as `changed`. A walkthrough step, block or
+then the most similar item (word similarity at least 0.6) or the same path as `changed`. A table row, message or note is
+placed by its parent, then by comparing the whole list of both versions (`follow`): an equal one is `same` or `moved`
+(a row also in another table of the document or step); the only row with the same first cell, the most similar one, or
+the only new one between the same neighbours is `changed`; else `outdated`, never the one that only has its number.
+Participants count as the same by id, else by name. A box is placed by its id in the block that continues its diagram,
+else in the step, else by its name. A walkthrough step, block or
 node first finds its step: the same slug, else the step whose heading is most similar (at least 0.6), else the step
 holding most of its blocks' texts; a block then climbs equal text (`same`/`moved`), the most similar block of its
 kind (`changed`), the same number (`changed`), equal text in any step (`moved`). Lines of a context file follow it
@@ -146,9 +170,9 @@ options that differ, turn `same` and `moved` into `changed`. A pick of a decisio
 ## The index
 
 `indexBundle(files)` answers `{ index, parts }` (lean-version-index D1, D2). `index` is a **skeleton**
-(`VersionIndex`, `INDEX_VERSION` 4), the plain data the server stores and serves: `bundle`, `walkthrough`,
+(`VersionIndex`, `INDEX_VERSION` 5), the plain data the server stores and serves: `bundle`, `walkthrough`,
 `openspec`, `context`, `assets`, the references made (`refs`) and the back-links, the targets that are not files
-(steps, blocks, nodes, items, specs, requirements, scenarios, documents, sections, tasks, assets, `bundle`) with
+(steps, blocks, nodes, items, rows, messages, notes, specs, requirements, scenarios, documents, sections, tasks, assets, `bundle`) with
 their text and options, and
 
 - `files`: per touched file a `FileSummary`: `path`, `oldPath`, `change`, `binary`, `omitted`, `added`, `deleted`,
@@ -187,7 +211,8 @@ Archive 25 MiB compressed, 100 MiB unpacked, 5 000 entries; 2 000 touched files;
   `applyHunks`, `parseWalkthrough` / `parseDiagram`, `parseOpenSpecDoc` / `parseDeltaSpec` / `parseTasks`,
   `indexBundle` (`{ index, parts }`) / `locateReference` / `readTarget` / `targetsOf` / `backlinksOf` /
   `versionSource` / `partsFromFiles` / `diffAt` / `contextPath`, `sha256Hex`, `checkBundle`, `checkDiagrams` / `DiagramParser`, `phaseOf` / `phaseSchema`,
-  `listItems` / `optionList` / `flatItems` / `itemAt`, `snapshotOf` / `anchorPartsOf` / `placeAnchor` / `placementFiles` / `quoteOf`, `compareVersions` (status
+  `listItems` / `optionList` / `flatItems` / `itemAt`, `tableRows` / `taskRows`, `encodeNode` / `formatPart`,
+  `boxWord` / `messageText`, `snapshotOf` / `anchorPartsOf` / `placeAnchor` / `placementFiles` / `quoteOf`, `compareVersions` (status
   from the hashes; reads the contents of only the files whose hashes differ), `LIMITS`, `Result`, and the API
   contract.
 - `@changebook/format/contract`: the API's bodies, answers, errors and events as zod schemas (`versionAnswerSchema`
@@ -196,7 +221,8 @@ Archive 25 MiB compressed, 100 MiB unpacked, 5 000 entries; 2 000 touched files;
 - `@changebook/format/archive` (Node): `packBundle`, `readArchive`, `readBundleFolder`, `writeBundleFolder`.
 - `@changebook/format/testing` (Node, specs only): `loadExample`, `buildBundle` (format 2; `phase`, `context`),
   `planBundle` (a plan with a context file that checks clean), `largeBundle` (n files of m lines, in memory),
-  `withFiles`, `withBundleJson`, `ITEM_FIXTURE`; `@changebook/format/testing/items` (browser-safe): `ITEM_FIXTURE` alone.
+  `withFiles`, `withBundleJson`, `ITEM_FIXTURE`; `ROW_FIXTURE`, `DIAGRAM_FIXTURE` (`SEQUENCE_FIXTURE`,
+  `BOX_FIXTURE`); alone and browser-safe: `@changebook/format/testing/items`, `/rows` and `/diagrams`.
 
 `scripts/make-example.mjs` remakes the examples from a throwaway git repository, `scripts/make-patch-fixtures.mjs`
 the patch parser's fixture (`packages/format/fixtures/patch`).

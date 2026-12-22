@@ -1,8 +1,8 @@
 # Working through feedback
 
-The owner reads a version in the web view, comments on its parts (a diagram box, a line of the diff, a sentence, a
-list item, a requirement, the change as a whole), picks among the options you offered, and sends it all together as a
-**review** with a verdict: **request changes**, **approve** or **comment** only. Drafts are not visible until they
+The owner reads a version in the web view, comments on its parts (a diagram box or message, a line of the diff, a
+sentence, a list item, a table row, a requirement, the change as a whole), picks among the options you offered, and
+sends it all together as a **review** with a verdict: **request changes**, **approve** or **comment** only. Drafts are not visible until they
 are sent. On a plan version the web names the verdicts **Approve plan** and **Request changes**; the review applies
 to the plan, not to code.
 
@@ -51,14 +51,19 @@ The place says where it sits in the latest version:
 
 - a file and lines: `src/guard.ts:12-13`, possibly with `(moved from 10-11 in v1)`;
 - a walkthrough block: `walkthrough step "The guard checks the passkey", paragraph 2`, or a diagram node:
-  `walkthrough step "The guard checks the passkey", diagram 1, node guard`;
+  `walkthrough step "The guard checks the passkey", diagram 1, node guard` (an entity of an ER diagram: `entity ORDER`);
 - a requirement or scenario (`spec auth / Requirement 'Log in with a passkey'`), a design decision
   (`D1 A missing value falls back`), a task, or `the change as a whole`;
 - a list item: `design "Open Questions", item 3`, `proposal "What Changes", item 2.1`,
   `walkthrough step "The guard", list 2, item 3`, `spec auth / Requirement 'Log in with a passkey', item 2`,
   `spec auth / Scenario 'Wrong key', step 2`, `task 2.3, item 1` (its reference ends in `~3`, `~2.1`, …);
+- a table row, by its number and first cell: `design "Context", row 5 ("gantt")`,
+  `walkthrough step "What the server refuses", table 2, row 3 ("Counter went down")` (`~r5`, `~r3`);
+- a part of a sequence diagram: `walkthrough step "The browser signs", diagram 1, participant API`, or
+  `…, diagram 1, message 4 (login page → API: signature)` (`~m4`); a note likewise, by its number and words (`~n1`);
 - `(changed since vN)` (the lines or the sentence changed after the comment; the snapshot below the comment shows
-  what the owner saw) or `(outdated since vN)` (the target is gone).
+  what the owner saw) or `(outdated since vN)` (the target is gone). A row or message is outdated when it was
+  deleted, or rewritten so far that nothing matches: its comment never slides to a neighbour. If you rewrote it, answer with where the point is now.
 
 Read the snapshot of a `changed` or `outdated` thread: it is what the comment was about. Read the whole review
 before changing anything; comments often belong together.

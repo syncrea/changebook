@@ -366,7 +366,7 @@
    * Comment mode on the parts of others (add-web D9), by the attributes the comment layer sets: the innermost
    * target under the pointer or focus (`data-cb-hover`), the picked target or range of diff lines
    * (`data-cb-picked`), an element holding a pin (`data-cb-anchored`), and quoted text (the `cb-quote` highlight).
-   * A diff line is outlined inside its row; a diagram node, which takes no outline, gets a pencil halo.
+   * A diff line is outlined inside its row; a diagram's box, which takes no outline, gets a pencil halo.
    */
   [data-cb-hover],
   [data-commenting] [data-cb-target]:focus-visible {
@@ -400,6 +400,26 @@
   svg [data-cb-picked] {
     outline: none;
     background: none;
+    filter: drop-shadow(0 0 1px var(--color-pencil))
+      drop-shadow(0 0 1px var(--color-pencil));
+  }
+  /* Messages and notes: a pencil rectangle around words and arrow, which are too thin for the halo. */
+  svg .cb-part:is([data-cb-hover], [data-cb-picked]) {
+    filter: none;
+  }
+  svg .cb-part[data-cb-hover] > .cb-area,
+  [data-commenting] svg .cb-part:focus-visible > .cb-area {
+    stroke: var(--color-pencil) !important;
+    stroke-width: 2px !important;
+    vector-effect: non-scaling-stroke;
+  }
+  svg .cb-part[data-cb-picked] > .cb-area {
+    fill: var(--color-pencil-tint) !important;
+  }
+  [data-commenting] svg [data-cb-target]:focus-visible {
+    outline: none;
+  }
+  [data-commenting] svg [data-cb-target]:not(.cb-part):focus-visible {
     filter: drop-shadow(0 0 1px var(--color-pencil))
       drop-shadow(0 0 1px var(--color-pencil));
   }
@@ -455,6 +475,10 @@ body {
   .cb-diagram svg .node * {
     filter: none !important;
   }
+  /* A service without an icon is only an outline: its inside can be hit too. */
+  .cb-diagram [data-cb-target] .node-bkg {
+    pointer-events: all;
+  }
   .cb-diagram .cb-link {
     cursor: pointer;
   }
@@ -484,6 +508,20 @@ body {
     stroke: var(--color-mark-edge) !important;
     stroke-width: 1.5px !important;
   }
+  /* The highlighter lies behind a message; the arrow of one to oneself is a curve, not a shape. */
+  .cb-diagram .cb-part > [class*='messageLine'] {
+    fill: none !important;
+    animation: none !important;
+  }
+  /* The open reference is a table row, a list item or a step of a scenario. */
+  :is(tr, li, div).cb-active {
+    background-color: var(--color-mark-line);
+  }
+  tr.cb-active {
+    box-shadow:
+      inset 0 1px 0 var(--color-mark-edge),
+      inset 0 -1px 0 var(--color-mark-edge);
+  }
   .cb-pulse {
     animation: var(--animate-place-pulse);
   }
@@ -503,7 +541,7 @@ body {
   @media (max-width: 47.5rem) {
     .cb-diagram svg {
       max-width: none;
-      min-width: 560px;
+      min-width: max(560px, var(--diagram-min, 0px));
     }
   }
   /* The figure viewer (DESIGN.md "Figures"): the same SVG drawn at the viewer's size, as vector. */

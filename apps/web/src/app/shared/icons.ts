@@ -21,6 +21,7 @@ import {
   FoldVertical,
   GitBranch,
   GitCompareArrows,
+  House,
   Image,
   Info,
   Keyboard,
@@ -54,6 +55,8 @@ export type IconNode = readonly (readonly [
  * they mean here. Add a name here before using a new icon, so one meaning keeps one drawing.
  */
 export const ICONS = {
+  /** The list of changes, where the wordmark is out of reach. */
+  home: House,
   walkthrough: NotebookText,
   diff: FileDiff,
   code: FileCode,

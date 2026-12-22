@@ -13,6 +13,15 @@ export interface LineRange {
 /** The OpenSpec documents a reference can name besides the delta specs. */
 export type OpenSpecDocument = 'proposal' | 'design' | 'tasks';
 
+/** What a part path counts (add-rows-and-diagram-parts D1): table rows, or messages and notes of a sequence diagram. */
+export type PartKind = 'row' | 'message' | 'note';
+
+/** The n-th (from 1) row, message or note of a target: `~r3`, `~m4`, `~n1`. Never together with an item or a node. */
+export interface PartPath {
+  readonly kind: PartKind;
+  readonly n: number;
+}
+
 /** A parsed reference (add-bundle-format D7), or the bundle as a whole (`bundle`, comment anchors only). */
 export type Reference =
   | {
@@ -29,19 +38,26 @@ export type Reference =
       readonly scenario?: string;
       /** A list item's path (D1 of add-list-items-and-quick-decisions): `[3, 1]` for `~3.1`. */
       readonly item?: readonly number[];
+      /** A table row of it. */
+      readonly part?: PartPath;
     }
   | {
       readonly kind: 'openspec';
       readonly document: OpenSpecDocument;
       readonly anchor?: string;
       readonly item?: readonly number[];
+      /** A table row of it. */
+      readonly part?: PartPath;
     }
   | {
       readonly kind: 'walk';
       readonly step: string;
       readonly block?: number;
+      /** The id of a diagram's box as Mermaid knows it, decoded. */
       readonly node?: string;
       readonly item?: readonly number[];
+      /** A table row, or a message or note of a sequence diagram. */
+      readonly part?: PartPath;
     }
   | { readonly kind: 'asset'; readonly path: string }
   | { readonly kind: 'bundle' };
@@ -74,13 +90,27 @@ const LINES = new RegExp(`^(old-)?L(${NUM})(?:-L(${NUM}))?$`);
 const HUNK = new RegExp(`^hunk-(${NUM})$`);
 const SLUG_ONLY = new RegExp(`^${SLUG}$`);
 const NUM_ONLY = new RegExp(`^${NUM}$`);
-const NODE_ID = /^[A-Za-z][A-Za-z0-9_-]*$/;
 const TASK_NUMBER = new RegExp(`^${NUM}(?:\\.${NUM})*$`);
 /** The deepest list item a reference can name. */
 export const MAX_ITEM_DEPTH = 6;
 const ITEM_PATH = new RegExp(`~(${NUM}(?:\\.${NUM})*)$`);
 const ITEM_NOWHERE =
   'items follow a block, an OpenSpec document, section or task, a requirement or a scenario';
+const PART_PATH = new RegExp(`~([rmn])(${NUM})$`);
+const PART_LETTERS: Readonly<Record<PartKind, string>> = {
+  row: 'r',
+  message: 'm',
+  note: 'n',
+};
+const PART_KINDS: Readonly<Record<string, PartKind>> = {
+  r: 'row',
+  m: 'message',
+  n: 'note',
+};
+const ROW_NOWHERE =
+  'table rows follow a block, an OpenSpec document, section or task, a requirement or a scenario';
+const DIAGRAM_PART_NOWHERE =
+  'messages and notes follow a block of the walkthrough (a sequence diagram)';
 
 const bad = (reason: string): Result<never, BadReference> =>
   err({ code: 'bad-reference', reason });
@@ -121,19 +151,72 @@ export const encodePath = (path: string): string => {
     : encoded;
 };
 
-/** Splits an item path (`~3.1`) off the end of a reference's body. */
-const splitItem = (
+/**
+ * Writes the id of a diagram's box as one segment of a reference (add-rows-and-diagram-parts D6): letters, digits,
+ * `_`, `-` and `.` as they are, everything else percent-encoded (`Delivery%20Address`).
+ */
+export const encodeNode = (id: string): string =>
+  id.replace(/[^\p{L}\p{N}_.-]/gu, (c) =>
+    encodeURIComponent(c).replace(
+      /[!'()*~]/g,
+      (mark) => `%${mark.charCodeAt(0).toString(16).toUpperCase()}`,
+    ),
+  );
+
+/** Reads the id of a box; a text that is no well-formed Unicode is refused, as it could not be written again. */
+const decodeNode = (raw: string): Result<string, BadReference> => {
+  if (raw === '') return bad('the node is empty');
+  try {
+    const node = decodeURIComponent(raw);
+    encodeURIComponent(node);
+    return ok(node);
+  } catch {
+    return bad('broken percent-encoding in the node');
+  }
+};
+
+/** What follows a target after its `~`: a list item, or a part of another kind. */
+interface Suffix {
+  readonly item?: readonly number[];
+  readonly part?: PartPath;
+}
+
+/** Whether nothing follows the target. */
+const isBare = (suffix: Suffix): boolean =>
+  suffix.item === undefined && suffix.part === undefined;
+
+/** Why this suffix cannot stand where it was found. */
+const nowhere = (suffix: Suffix): Result<never, BadReference> =>
+  bad(
+    suffix.part === undefined
+      ? ITEM_NOWHERE
+      : suffix.part.kind === 'row'
+        ? ROW_NOWHERE
+        : DIAGRAM_PART_NOWHERE,
+  );
+
+/** Splits an item path (`~3.1`) or a part path (`~r3`) off the end of a reference's body. */
+const splitSuffix = (
   body: string,
-): Result<readonly [string, readonly number[] | undefined], BadReference> => {
+): Result<readonly [string, Suffix], BadReference> => {
+  const part = PART_PATH.exec(body);
+  const kind = PART_KINDS[part?.[1] ?? ''];
+  if (part !== null && kind !== undefined)
+    return ok([
+      body.slice(0, part.index),
+      { part: { kind, n: Number(part[2]) } },
+    ]);
   const match = ITEM_PATH.exec(body);
   if (match === null)
     return body.includes('~')
-      ? bad('an item is ~<n>[.<n>…], numbers from 1')
-      : ok([body, undefined]);
+      ? bad(
+          'an item is ~<n>[.<n>…], a row ~r<n>, a message ~m<n>, a note ~n<n>, numbers from 1',
+        )
+      : ok([body, {}]);
   const item = (match[1] ?? '').split('.').map(Number);
   if (item.length > MAX_ITEM_DEPTH)
     return bad(`an item path has at most ${MAX_ITEM_DEPTH} levels`);
-  return ok([body.slice(0, match.index), item]);
+  return ok([body.slice(0, match.index), { item }]);
 };
 
 /** Refuses an item path where none can be (`patch:`, `code:`, `asset:`). */
@@ -206,16 +289,15 @@ const parseCode = (whole: string): Result<Reference, BadReference> => {
 };
 
 const parseSpec = (whole: string): Result<Reference, BadReference> => {
-  const split = splitItem(whole);
+  const split = splitSuffix(whole);
   if (!split.ok) return split;
-  const [body, item] = split.value;
+  const [body, suffix] = split.value;
   const [capability, fragment] = splitFragment(body);
   if (!SLUG_ONLY.test(capability)) return bad('the capability is not a slug');
   if (fragment === undefined)
-    return item === undefined
-      ? ok({ kind: 'spec', capability })
-      : bad(ITEM_NOWHERE);
-  const withItem = item === undefined ? {} : { item };
+    return isBare(suffix) ? ok({ kind: 'spec', capability }) : nowhere(suffix);
+  if (suffix.part !== undefined && suffix.part.kind !== 'row')
+    return nowhere(suffix);
   const [requirement, scenario, ...rest] = fragment.split('/');
   if (
     rest.length > 0 ||
@@ -224,46 +306,51 @@ const parseSpec = (whole: string): Result<Reference, BadReference> => {
   )
     return bad('expected #<requirement>[/<scenario>] as slugs');
   if (scenario === undefined)
-    return ok({ kind: 'spec', capability, requirement, ...withItem });
+    return ok({ kind: 'spec', capability, requirement, ...suffix });
   if (!SLUG_ONLY.test(scenario)) return bad('the scenario is not a slug');
-  return ok({ kind: 'spec', capability, requirement, scenario, ...withItem });
+  return ok({ kind: 'spec', capability, requirement, scenario, ...suffix });
 };
 
 const parseOpenSpec = (whole: string): Result<Reference, BadReference> => {
-  const split = splitItem(whole);
+  const split = splitSuffix(whole);
   if (!split.ok) return split;
-  const [body, item] = split.value;
-  const withItem = item === undefined ? {} : { item };
+  const [body, suffix] = split.value;
+  if (suffix.part !== undefined && suffix.part.kind !== 'row')
+    return nowhere(suffix);
   const [document, anchor] = splitFragment(body);
   if (document !== 'proposal' && document !== 'design' && document !== 'tasks')
     return bad('the document is one of proposal, design, tasks');
   if (anchor === undefined)
-    return ok({ kind: 'openspec', document, ...withItem });
+    return ok({ kind: 'openspec', document, ...suffix });
   if (!SLUG_ONLY.test(anchor) && !TASK_NUMBER.test(anchor))
     return bad('the anchor is a heading slug or a task number');
-  return ok({ kind: 'openspec', document, anchor, ...withItem });
+  return ok({ kind: 'openspec', document, anchor, ...suffix });
 };
 
 const parseWalk = (whole: string): Result<Reference, BadReference> => {
-  const split = splitItem(whole);
+  const split = splitSuffix(whole);
   if (!split.ok) return split;
-  const [body, item] = split.value;
+  const [body, suffix] = split.value;
   const [step, block, node, ...rest] = body.split('/');
   if (rest.length > 0 || step === undefined || !SLUG_ONLY.test(step))
-    return bad('expected walk:<step>[/<block>[/<node> | ~<item>]]');
+    return bad(
+      'expected walk:<step>[/<block>[/<node> | ~<item> | ~r<n> | ~m<n> | ~n<n>]]',
+    );
   if (block === undefined)
-    return item === undefined ? ok({ kind: 'walk', step }) : bad(ITEM_NOWHERE);
+    return isBare(suffix) ? ok({ kind: 'walk', step }) : nowhere(suffix);
   if (!NUM_ONLY.test(block)) return bad('the block is a number from 1');
   if (node === undefined)
     return ok({
       kind: 'walk',
       step,
       block: Number(block),
-      ...(item === undefined ? {} : { item }),
+      ...suffix,
     });
-  if (item !== undefined) return bad(ITEM_NOWHERE);
-  if (!NODE_ID.test(node)) return bad('the node is a Mermaid node id');
-  return ok({ kind: 'walk', step, block: Number(block), node });
+  if (!isBare(suffix)) return nowhere(suffix);
+  const id = decodeNode(node);
+  return id.ok
+    ? ok({ kind: 'walk', step, block: Number(block), node: id.value })
+    : id;
 };
 
 const parseAsset = (body: string): Result<Reference, BadReference> => {
@@ -311,6 +398,10 @@ const formatLines = (lines: LineRange): string =>
 export const formatItem = (item: readonly number[] | undefined): string =>
   item === undefined || item.length === 0 ? '' : `~${item.join('.')}`;
 
+/** Writes a part path: `~r3`, `~m4`, `~n1`, or nothing. */
+export const formatPart = (part: PartPath | undefined): string =>
+  part === undefined ? '' : `~${PART_LETTERS[part.kind]}${part.n}`;
+
 /** Writes a reference in its one canonical form (`#L5-L5` becomes `#L5`, paths percent-encoded). */
 export const formatReference = (reference: Reference): string => {
   switch (reference.kind) {
@@ -327,13 +418,13 @@ export const formatReference = (reference: Reference): string => {
     case 'spec':
       return `spec:${reference.capability}${reference.requirement === undefined ? '' : `#${reference.requirement}`}${
         reference.scenario === undefined ? '' : `/${reference.scenario}`
-      }${formatItem(reference.item)}`;
+      }${formatItem(reference.item)}${formatPart(reference.part)}`;
     case 'openspec':
-      return `openspec:${reference.document}${reference.anchor === undefined ? '' : `#${reference.anchor}`}${formatItem(reference.item)}`;
+      return `openspec:${reference.document}${reference.anchor === undefined ? '' : `#${reference.anchor}`}${formatItem(reference.item)}${formatPart(reference.part)}`;
     case 'walk':
       return `walk:${reference.step}${reference.block === undefined ? '' : `/${reference.block}`}${
-        reference.node === undefined ? '' : `/${reference.node}`
-      }${formatItem(reference.item)}`;
+        reference.node === undefined ? '' : `/${encodeNode(reference.node)}`
+      }${formatItem(reference.item)}${formatPart(reference.part)}`;
     case 'asset':
       return `asset:${encodePath(reference.path)}`;
     case 'bundle':

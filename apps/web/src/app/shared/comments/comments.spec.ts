@@ -1,3 +1,4 @@
+import { filesFromTexts, indexBundle } from '@changebook/format';
 import type { Thread } from '@changebook/format/contract';
 
 import { versionOf } from '../../data/mock/mock-data';
@@ -104,6 +105,129 @@ describe('comment targets', () => {
     ['bundle', 'The change'],
   ])('labels %s as "%s"', (ref, label) => {
     expect(targetLabel(ref, versionOf('hello-bundle-v2').index)).toBe(label);
+  });
+
+  describe('rows and the parts of diagrams (add-rows-and-diagram-parts D11)', () => {
+    const { index } = indexBundle(
+      filesFromTexts({
+        'walkthrough.md': `# The change
+
+## What the server refuses
+
+Text.
+
+| Case | Answer |
+| ---- | ------ |
+| Unknown passkey | 404 |
+| \`old\` challenge | 410 |
+| Counter went down | 403 |
+|  | no name |
+| A first cell much longer than a label | 1 |
+
+## The browser signs
+
+\`\`\`mermaid
+sequenceDiagram
+  participant P as login page
+  participant A as API
+  P->>A: signature
+  A->>P:
+  Note over A: checks the counter
+  P->>A: a message much longer than a label
+\`\`\`
+
+\`\`\`mermaid
+erDiagram
+  CUSTOMER ||--o{ ORDER : places
+\`\`\`
+`,
+        'openspec/design.md': `# Design
+
+## Context
+
+| Case | Answer |
+| ---- | ------ |
+| One | 1 |
+`,
+        'openspec/specs/auth/spec.md': `## ADDED Requirements
+
+### Requirement: Log in
+
+It SHALL work.
+
+#### Scenario: Wrong key
+
+- **WHEN** x
+
+| Case | Answer |
+| ---- | ------ |
+| Two | 2 |
+`,
+      }),
+    );
+
+    it.each([
+      [
+        'walk:what-the-server-refuses/2~r3',
+        "Row 3 'Counter went down' · What the server refuses",
+        'Row 3 · what-the-server-refuses',
+      ],
+      [
+        'walk:what-the-server-refuses/2~r2',
+        "Row 2 'old challenge' · What the server refuses",
+        'Row 2 · what-the-server-refuses',
+      ],
+      [
+        'walk:what-the-server-refuses/2~r4',
+        'Row 4 · What the server refuses',
+        'Row 4 · what-the-server-refuses',
+      ],
+      [
+        'walk:what-the-server-refuses/2~r5',
+        "Row 5 'A first cell much longer th…' · What the server refuses",
+        'Row 5 · what-the-server-refuses',
+      ],
+      [
+        'openspec:design#context~r1',
+        "Row 1 'One' · Context",
+        'Row 1 · openspec:design#context',
+      ],
+      [
+        'spec:auth#log-in/wrong-key~r1',
+        "Row 1 'Two' · Scenario 'Wrong key'",
+        'Row 1 · spec:auth#log-in/wrong-key',
+      ],
+      ['walk:the-browser-signs/1~m1', "Message 1 'signature'", 'Message 1'],
+      [
+        'walk:the-browser-signs/1~m2',
+        'Message 2, API → login page',
+        'Message 2',
+      ],
+      [
+        'walk:the-browser-signs/1~m3',
+        "Message 3 'a message much longer than…'",
+        'Message 3',
+      ],
+      ['walk:the-browser-signs/1~n1', "Note 1 'checks the counter'", 'Note 1'],
+      ['walk:the-browser-signs/1/A', "Participant 'API'", "Node 'A'"],
+      [
+        'walk:the-browser-signs/2/CUSTOMER',
+        "Entity 'CUSTOMER'",
+        "Node 'CUSTOMER'",
+      ],
+    ])('labels %s as "%s", without an index "%s"', (ref, label, bare) => {
+      expect(targetLabel(ref, index)).toBe(label);
+      expect(targetLabel(ref)).toBe(bare);
+    });
+
+    it('labels a row that this version does not have by its number', () => {
+      expect(targetLabel('walk:what-the-server-refuses/2~r9', index)).toBe(
+        'Row 9 · What the server refuses',
+      );
+      expect(targetLabel('walk:the-browser-signs/1~m9', index)).toBe(
+        'Message 9',
+      );
+    });
   });
 
   it.each([

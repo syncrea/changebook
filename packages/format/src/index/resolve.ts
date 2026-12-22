@@ -1,10 +1,18 @@
 import { itemAt, itemNumber, type ListItem } from '../markdown/items.js';
+import type { TableRow } from '../markdown/rows.js';
 import {
   formatReference,
   parseTarget,
+  type PartPath,
   type Reference,
 } from '../references/parse.js';
 import { err, ok, type Result } from '../result.js';
+import {
+  boxWord,
+  messageText,
+  SEQUENCE_DIAGRAM,
+  type Diagram,
+} from '../walkthrough/mermaid.js';
 import { fileTargetRefs, resolveCode, resolvePatch } from './file-targets.js';
 import type { FileParts, Location, Target, VersionIndex } from './types.js';
 import {
@@ -28,6 +36,9 @@ export {
   inDiff,
 } from './file-targets.js';
 export { closest, type ResolveSource, type Unresolved } from './unresolved.js';
+
+const capital = (word: string): string =>
+  word.charAt(0).toUpperCase() + word.slice(1);
 
 const resolveSpec = (
   source: ResolveSource,
@@ -175,7 +186,7 @@ const resolveWalk = (
   const node = block.diagram.nodes.find((n) => n.id === ref.node);
   if (node === undefined)
     return unresolved(
-      `no node ${ref.node} in that diagram`,
+      `no ${boxWord(block.diagram.type)} ${ref.node} in that diagram`,
       closest(
         ref.node,
         block.diagram.nodes.map((n) => n.id),
@@ -184,16 +195,23 @@ const resolveWalk = (
   return ok({
     ref: formatReference(ref),
     kind: 'node',
-    label: `Node '${node.label}'`,
+    label: `${capital(boxWord(block.diagram.type))} '${node.label}'`,
     text: node.label,
   });
 };
 
-type ItemParent = Extract<Reference, { kind: 'walk' | 'spec' | 'openspec' }>;
+/** A reference that list items and parts can follow. */
+export type ItemParent = Extract<
+  Reference,
+  { kind: 'walk' | 'spec' | 'openspec' }
+>;
 
-/** The items of a resolved target that can hold items, how to name it in a label and in a reason. */
-interface ItemHolder {
+/** The items, rows and diagram of a resolved target that can hold them, how to name it in a label and in a reason. */
+export interface ItemHolder {
   readonly items: readonly ListItem[];
+  readonly rows: readonly TableRow[];
+  /** The diagram of a walkthrough block: it holds messages and notes. */
+  readonly diagram?: Diagram;
   /** `Item 3 of <of>`. */
   readonly of: string;
   /** `<where> has 4 items`. */
@@ -214,6 +232,8 @@ const walkHolder = (
   const stepLabel = step.heading === '' ? 'the intro' : `'${step.heading}'`;
   return {
     items: block.items,
+    rows: block.rows,
+    ...(block.diagram === undefined ? {} : { diagram: block.diagram }),
     of: `block ${block.n} of ${stepLabel}`,
     where: `block ${block.n} of step ${step.slug}`,
     noun: 'Item',
@@ -231,6 +251,7 @@ const specHolder = (
   if (ref.scenario === undefined)
     return {
       items: requirement.items,
+      rows: requirement.rows,
       of: `requirement '${requirement.name}'`,
       where: `requirement '${requirement.name}'`,
       noun: 'Item',
@@ -240,6 +261,7 @@ const specHolder = (
     ? undefined
     : {
         items: scenario.items,
+        rows: scenario.rows,
         of: `scenario '${scenario.name}'`,
         where: `scenario '${scenario.name}'`,
         noun: 'Step',
@@ -256,6 +278,7 @@ const openSpecHolder = (
   if (target.kind === 'document')
     return {
       items: doc.items,
+      rows: doc.rows,
       of: `the ${doc.name}`,
       where: `the ${doc.name} before its first heading`,
       noun: 'Item',
@@ -267,7 +290,13 @@ const openSpecHolder = (
         doc.sections.find((s) => s.slug === ref.anchor));
   if (held === undefined) return undefined;
   const name = 'number' in held ? `task ${held.number}` : `'${held.heading}'`;
-  return { items: held.items, of: name, where: name, noun: 'Item' };
+  return {
+    items: held.items,
+    rows: held.rows,
+    of: name,
+    where: name,
+    noun: 'Item',
+  };
 };
 
 const holderOf = (
@@ -281,7 +310,81 @@ const holderOf = (
       ? specHolder(source, ref)
       : openSpecHolder(source, ref, target);
 
-const countItems = (n: number): string => `${n} item${n === 1 ? '' : 's'}`;
+const countOf = (n: number, noun: string): string =>
+  `${n} ${noun}${n === 1 ? '' : 's'}`;
+
+/** A resolved target that can hold items and parts: its canonical reference and what it holds. */
+export interface Held {
+  readonly parent: ItemParent;
+  readonly holder: ItemHolder;
+}
+
+/** Finds what a target holds (its items, rows, diagram), or why it holds nothing. */
+export const heldBy = (
+  source: ResolveSource,
+  parent: ItemParent,
+): Result<Held, Unresolved> => {
+  const target = resolveParsed(source, undefined, parent);
+  if (!target.ok) return target;
+  const canonical = parseTarget(target.value.ref);
+  const holder = canonical.ok
+    ? holderOf(source, canonical.value as ItemParent, target.value)
+    : undefined;
+  return holder === undefined || !canonical.ok
+    ? unresolved(`${target.value.label} has no list items`)
+    : ok({ parent: canonical.value as ItemParent, holder });
+};
+
+/** What a part is called and its text (a comment's snapshot). */
+interface PartText {
+  readonly name: string;
+  readonly text: string;
+}
+
+/** The parts of one kind that a target holds, in order. */
+export const partTexts = (
+  holder: ItemHolder,
+  kind: PartPath['kind'],
+): readonly PartText[] => {
+  const { rows, diagram } = holder;
+  if (kind === 'row') return rows;
+  if (diagram === undefined) return [];
+  return kind === 'message'
+    ? diagram.messages.map((message) => {
+        const text = messageText(diagram, message);
+        return { name: text, text };
+      })
+    : diagram.notes.map(({ text }) => ({ name: text, text }));
+};
+
+/** Resolves a table row, message or note (add-rows-and-diagram-parts D1): its parent first, then its number. */
+const resolvePart = (
+  source: ResolveSource,
+  ref: ItemParent,
+  part: PartPath,
+): Result<Target, Unresolved> => {
+  const { part: _part, ...bare } = ref;
+  const held = heldBy(source, bare);
+  if (!held.ok) return held;
+  const { parent, holder } = held.value;
+  if (part.kind !== 'row' && holder.diagram?.type !== SEQUENCE_DIAGRAM)
+    return unresolved(
+      `${holder.where} is not a sequence diagram: it has no ${part.kind}s`,
+    );
+  const parts = partTexts(holder, part.kind);
+  const found = parts[part.n - 1];
+  if (found === undefined)
+    return unresolved(
+      `${holder.where} has ${countOf(parts.length, part.kind)}`,
+    );
+  const name = found.name === '' ? '' : ` '${found.name}'`;
+  return ok({
+    ref: formatReference({ ...parent, part }),
+    kind: part.kind,
+    label: `${capital(part.kind)} ${part.n}${name} of ${holder.of}`,
+    text: found.text,
+  });
+};
 
 /** Resolves a list item (add-list-items-and-quick-decisions D1, D3): its parent first, then the path. */
 const resolveItem = (
@@ -290,14 +393,9 @@ const resolveItem = (
   path: readonly number[],
 ): Result<Target, Unresolved> => {
   const { item: _item, ...bare } = ref;
-  const parent = resolveParsed(source, undefined, bare);
-  if (!parent.ok) return parent;
-  const canonical = parseTarget(parent.value.ref);
-  const holder = canonical.ok
-    ? holderOf(source, canonical.value as ItemParent, parent.value)
-    : undefined;
-  if (holder === undefined || !canonical.ok)
-    return unresolved(`${parent.value.label} has no list items`);
+  const held = heldBy(source, bare);
+  if (!held.ok) return held;
+  const { parent, holder } = held.value;
   let items = holder.items;
   for (let depth = 0; depth < path.length; depth++) {
     const n = path[depth] ?? 0;
@@ -306,13 +404,13 @@ const resolveItem = (
         depth === 0
           ? holder.where
           : `item ${itemNumber(path.slice(0, depth))} of ${holder.where}`;
-      return unresolved(`${within} has ${countItems(items.length)}`);
+      return unresolved(`${within} has ${countOf(items.length, 'item')}`);
     }
     items = items[n - 1]?.items ?? [];
   }
   const item = itemAt(holder.items, path) as ListItem;
   return ok({
-    ref: formatReference({ ...(canonical.value as ItemParent), item: path }),
+    ref: formatReference({ ...parent, item: path }),
     kind: 'item',
     label: `${holder.noun} ${itemNumber(path)} of ${holder.of}`,
     text: item.text,
@@ -369,12 +467,11 @@ const resolve = (
   const parsed = parseTarget(text);
   if (!parsed.ok) return err(parsed.error);
   const ref = parsed.value;
-  return (ref.kind === 'walk' ||
-    ref.kind === 'spec' ||
-    ref.kind === 'openspec') &&
-    ref.item !== undefined
-    ? resolveItem(source, ref, ref.item)
-    : resolveParsed(source, parts, ref);
+  if (ref.kind === 'walk' || ref.kind === 'spec' || ref.kind === 'openspec') {
+    if (ref.item !== undefined) return resolveItem(source, ref, ref.item);
+    if (ref.part !== undefined) return resolvePart(source, ref, ref.part);
+  }
+  return resolveParsed(source, parts, ref);
 };
 
 /**

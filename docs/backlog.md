@@ -6,19 +6,6 @@ file. Newest ideas at the end of their section; reorder freely.
 
 ## Next
 
-### Comments on table rows and on every kind of diagram
-
-- **Tables**: a comment goes on the whole table only. Every row should be a place of its own, as list items are. Rows
-  need their own form in the reference grammar: list items are numbered through a whole OpenSpec document, so counting
-  rows among them would move the places of existing comments.
-- **Diagrams**: only the nodes of flowcharts, class and state diagrams are places (`LINKABLE_DIAGRAMS`, which mixes
-  "can have `click` links" with "can be commented on"). Sequence diagrams come first: each participant and each message.
-  Then ER diagrams (entities) and others where Mermaid's SVG allows it; the rest keep the comment on the whole. The
-  arrows of flowcharts are not places either.
-
-Both add places to the format's contract, so the format, the server, the web, the CLI and the skill change together, and
-comments must find their row or message again in the next version.
-
 ## Later
 
 ### The orchestrate skill publishes plans
@@ -31,6 +18,18 @@ orchestrator relays the review, and one finishing subagent publishes the build (
 
 - `changebook address` prints "1 answers waiting" (plural with one).
 - The walkthrough skeleton of `init --plan` still says "one ## step per stage"; a plan has one step per decision.
+
+### Comments on the arrows of flowcharts
+
+Boxes are places, and so are the messages of sequence diagrams (`add-rows-and-diagram-parts`); arrows of flowcharts, state
+diagrams and relations in class and ER diagrams are not. Left out there (D12) because the format reads boxes, not arrows
+(`a & b --> c -- text --> d` needs a real parser), Mermaid's arrow ids have gaps, and thin curves that cross are hard to
+hit. A first step could be the arrows that carry words.
+
+### The keyboard keeps its place after a comment is saved
+
+Cancelling the comment box gives the focus back to the place it was about; saving it does not, so the next Tab starts at
+the top of the page. Someone who comments by keyboard has to find the place again.
 
 ### The store in SQLite, with file contents shared across versions
 

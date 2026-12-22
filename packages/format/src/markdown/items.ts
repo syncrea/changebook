@@ -3,8 +3,10 @@ import type { Token, Tokens } from 'marked';
 import { MAX_ITEM_DEPTH } from '../references/parse.js';
 import { slug } from '../slug.js';
 import {
+  childLines,
   isOptionItem,
   isOptionList,
+  itemLines,
   lexLines,
   linksOf,
   OPTION_MARKER,
@@ -90,41 +92,8 @@ export interface ItemSettings {
 /** The most options of one list, the fewest, and the longest option. */
 export const OPTION_LIMITS = { min: 2, max: 6, chars: 80 } as const;
 
-const TASK_LINE = /^(\d+(?:\.\d+)*)\.?\s+\S/;
-
-const newlines = (text: string): number => (text.match(/\n/g) ?? []).length;
-
-/** The children of a container (a list item's or a quote's blocks) with their lines, found in its text. */
-const childLines = (
-  text: string,
-  children: readonly Token[],
-  line: number,
-): readonly LineToken[] => {
-  let cursor = 0;
-  return children.map((token) => {
-    const at = token.raw === '' ? -1 : text.indexOf(token.raw, cursor);
-    if (at === -1)
-      return { token, line: line + newlines(text.slice(0, cursor)) };
-    cursor = at + token.raw.length;
-    return { token, line: line + newlines(text.slice(0, at)) };
-  });
-};
-
-/** The items of a list with their lines. */
-const itemLines = (
-  list: Tokens.List,
-  line: number,
-): readonly { readonly item: Tokens.ListItem; readonly line: number }[] => {
-  let cursor = 0;
-  return list.items.map((item) => {
-    const at = list.raw.indexOf(item.raw, cursor);
-    if (at !== -1) cursor = at + item.raw.length;
-    return {
-      item,
-      line: line + newlines(list.raw.slice(0, at === -1 ? cursor : at)),
-    };
-  });
-};
+/** A task line's text: its number, then words. */
+export const TASK_LINE = /^(\d+(?:\.\d+)*)\.?\s+\S/;
 
 const issue = (
   code: OptionIssueCode,

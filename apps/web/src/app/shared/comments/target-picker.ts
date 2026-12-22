@@ -66,7 +66,9 @@ export interface PickerHost {
  * Shift-clicking picks a range on the side of the first line, ↑/↓ move between lines and Shift+↑/↓ extend the range,
  * Enter opens the composer, and a selection inside one target becomes a quote (across two, a hint). Outside
  * comment mode a selection inside a target offers the floating Comment button. A finger only taps: it scrolls the
- * page, so touching neither outlines a target nor starts a range, and the tap's click opens the composer.
+ * page, so touching neither outlines a target nor starts a range, and the tap's click opens the composer. After a
+ * tap nothing is outlined either, until a mouse moves or Tab is pressed: neither the target that takes the focus back
+ * from the composer, nor what a browser with a mouse finds under the last tap when the page scrolls.
  */
 export class TargetPicker {
   /** The label of the target under the pointer or focus. */
@@ -79,6 +81,10 @@ export class TargetPicker {
   /** The last line picked by click, for Shift-click ranges. */
   #lastLine: string | null = null;
   #swallowClick = false;
+  /** A finger was the last pointer. */
+  #touched = false;
+  /** Where the mouse was seen first after a finger: only a mouse seen elsewhere has really moved. */
+  #mouseAt: { readonly x: number; readonly y: number } | null = null;
 
   constructor(private readonly host: PickerHost) {}
 
@@ -99,14 +105,30 @@ export class TargetPicker {
     }
   }
 
+  /** Notes which pointer is in use; answers whether the event is a finger's, or a mouse's that did not move since. */
+  #byFinger(event: PointerEvent): boolean {
+    if (event.pointerType === 'touch') {
+      this.#touched = true;
+      this.#mouseAt = null;
+      return true;
+    }
+    if (!this.#touched) return false;
+    const at = this.#mouseAt;
+    this.#mouseAt = { x: event.clientX, y: event.clientY };
+    if (at === null || (at.x === event.clientX && at.y === event.clientY))
+      return true;
+    this.#touched = false;
+    return false;
+  }
+
   over(event: PointerEvent): void {
-    if (event.pointerType === 'touch') return;
+    if (this.#byFinger(event)) return;
     if (!this.host.on() || this.#run?.moved === true) return;
     this.hover(pageTarget(event.target));
   }
 
   focus(event: FocusEvent): void {
-    if (!this.host.on()) return;
+    if (!this.host.on() || this.#touched) return;
     const target = pageTarget(event.target);
     if (target !== null && target === event.target) this.hover(target);
   }
@@ -134,7 +156,12 @@ export class TargetPicker {
   }
 
   down(event: PointerEvent): void {
-    if (event.pointerType === 'touch') return;
+    if (event.pointerType === 'touch') {
+      this.#byFinger(event);
+      this.hover(null);
+      return;
+    }
+    this.#touched = false;
     if (!this.host.on() || event.button !== 0) return;
     const target = pageTarget(event.target);
     if (target === null || lineTargetOf(refOf(target)) === undefined) return;
@@ -148,6 +175,7 @@ export class TargetPicker {
   }
 
   move(event: PointerEvent): void {
+    this.#byFinger(event);
     const run = this.#run;
     if (run === null || (event.buttons & 1) === 0) return;
     const target = pageTarget(event.target);
@@ -247,6 +275,7 @@ export class TargetPicker {
   }
 
   key(event: KeyboardEvent): void {
+    if (event.key === 'Tab') this.#touched = false;
     if (!this.host.on() || event.defaultPrevented) return;
     const target = pageTarget(event.target);
     if (target === null || target !== event.target) return;

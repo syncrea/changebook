@@ -130,7 +130,10 @@ const bundleCommands = (
       'with code --file: only the lines that contain the text',
     )
     .option('--old', 'also the runs of deleted lines')
-    .option('--items', 'also the list items, with the options of decisions')
+    .option(
+      '--items',
+      'also the list items (with the options of decisions), table rows, and the messages and notes of sequence diagrams',
+    )
     .option('--json', 'as JSON')
     .option('--bundle <id>', 'the bundle (default: the only one)')
     .action(

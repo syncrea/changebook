@@ -30,6 +30,14 @@ import { CommentLayerComponent } from './comment-layer.component';
       </p>
       <div data-cb-composer></div>
     </aside>
+    <figure data-cb-target="walk:second/9">
+      <svg>
+        <g id="top" data-cb-target="walk:second/9/api"><text>API</text></g>
+        <g id="low" data-cb-target="walk:second/9/api" data-cb-twin="">
+          <text>API</text>
+        </g>
+      </svg>
+    </figure>
     <app-comment-layer />
   `,
 })
@@ -165,6 +173,42 @@ describe('comment mode', () => {
     expect(composer()?.textContent).toContain('Line 1 · greet.ts');
   });
 
+  it('outlines nothing after a tap until the mouse moves or Tab is pressed', async () => {
+    const { target, mode, settle } = await setUp();
+    mode.set(true);
+    await settle();
+    const point = (
+      type: string,
+      pointerType: string,
+      clientX: number,
+    ): void => {
+      target('patch:src/greet.ts#L1').dispatchEvent(
+        new PointerEvent(type, { bubbles: true, pointerType, clientX }),
+      );
+    };
+    const outlined = (): boolean =>
+      document.querySelector('[data-cb-hover]') !== null;
+    const requirement = target('spec:greeting#greet-by-name');
+    point('pointerover', 'mouse', 5);
+    expect(outlined()).toBe(true);
+    point('pointerdown', 'touch', 5);
+    expect(outlined()).toBe(false);
+    // The composer gives the focus back; the page scrolls under the place of the tap.
+    requirement.focus();
+    point('pointerover', 'mouse', 5);
+    point('pointerover', 'mouse', 5);
+    expect(outlined()).toBe(false);
+    point('pointerover', 'mouse', 9);
+    expect(outlined()).toBe(true);
+    point('pointerdown', 'touch', 5);
+    requirement.blur();
+    document.body.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }),
+    );
+    requirement.focus();
+    expect(outlined()).toBe(true);
+  });
+
   it('docks an open thread under its diff line, and its pin hides and shows it', async () => {
     const { root, target, settle } = await setUp();
     await settle();
@@ -238,5 +282,28 @@ describe('comment mode', () => {
       true,
     );
     expect(composer()?.className).not.toContain('shadow-pop');
+  });
+
+  it('picks a participant by its lower box, and gives the focus back to the upper one', async () => {
+    const { root, composer, mode, settle } = await setUp();
+    mode.set(true);
+    await settle();
+    const top = root.querySelector('#top') as SVGElement;
+    const low = root.querySelector('#low') as SVGElement;
+    expect(top.getAttribute('tabindex')).toBe('0');
+    expect(low.hasAttribute('tabindex')).toBe(false);
+    low
+      .querySelector('text')
+      ?.dispatchEvent(
+        new MouseEvent('click', { bubbles: true, cancelable: true }),
+      );
+    await settle();
+    expect(composer()?.textContent).toContain("Node 'api'");
+    TestBed.inject(ShortcutRegistry).handle(
+      new KeyboardEvent('keydown', { key: 'Escape' }),
+    );
+    await settle();
+    expect(composer()).toBeNull();
+    expect(document.activeElement).toBe(top);
   });
 });

@@ -1,4 +1,10 @@
-import { pickOfSelection, rangeOfQuote } from './dom';
+import {
+  mainOf,
+  pickOfSelection,
+  placesIn,
+  rangeOfQuote,
+  targetElementOf,
+} from './dom';
 
 describe('selections in targets', () => {
   const page = (): HTMLElement => {
@@ -63,5 +69,34 @@ describe('selections in targets', () => {
     if (pick.kind !== 'quote') return;
     expect(pick.element.getAttribute('data-cb-target')).toBe('walk:first/2');
     expect(pick.quote.exact).toMatch(/^item\s+Two$/);
+  });
+});
+
+describe('a target with a second handle', () => {
+  it('is picked by both, and is one place at the first', () => {
+    document.body.innerHTML = `
+      <svg><g id="top" data-cb-target="walk:a/1/api"><text>API</text></g>
+      <g id="low" data-cb-target="walk:a/1/api" data-cb-twin=""><text>API</text></g></svg>`;
+    const [top, low] = document.querySelectorAll('g');
+    expect(targetElementOf(low?.querySelector('text') ?? null)).toBe(low);
+    expect(placesIn(document)).toEqual([top]);
+    expect(mainOf(low as Element)).toBe(top);
+    expect(mainOf(top as Element)).toBe(top);
+  });
+
+  it('finds a quote across the lines of a message', () => {
+    document.body.innerHTML =
+      '<svg><g data-cb-target="walk:a/1~m1"><text>one</text>\n<text>two</text></g></svg>';
+    const [one, two] = document.querySelectorAll('text');
+    const range = document.createRange();
+    range.setStart(one?.firstChild as Text, 0);
+    range.setEnd(two?.firstChild as Text, 3);
+    const selection = document.getSelection() as Selection;
+    selection.removeAllRanges();
+    selection.addRange(range);
+    const pick = pickOfSelection(selection);
+    if (pick.kind !== 'quote') throw new Error(pick.kind);
+    expect(pick.quote.exact).toBe('one\ntwo');
+    expect(rangeOfQuote(pick.element, pick.quote)?.toString()).toBe('one\ntwo');
   });
 });

@@ -1,5 +1,5 @@
 import { indexBundle, type Thread } from '@changebook/format';
-import { loadExample } from '@changebook/format/testing';
+import { buildBundle, loadExample } from '@changebook/format/testing';
 
 import {
   decisionOf,
@@ -88,6 +88,140 @@ describe('placeOf', () => {
     ['spec:auth#log-in/no-name~2.1', 'spec auth / log-in / no-name, step 2.1'],
   ])('names the item %s as %s without an index', (target, place) => {
     expect(placeOf(target)).toBe(place);
+  });
+});
+
+/** A story with two tables and the diagrams whose parts are places (add-rows-and-diagram-parts D11). */
+const PARTS_WALK = `# T
+
+## What the server refuses
+
+| Header | Known |
+| ------ | ----- |
+| none   | yes   |
+
+| Case              | Answer |
+| ----------------- | ------ |
+| Unknown passkey   | 404    |
+| Old challenge     | 410    |
+| Counter went down | 409    |
+|                   | 500    |
+
+## The browser signs the challenge
+
+\`\`\`mermaid
+sequenceDiagram
+  participant P as login page
+  participant api as API
+  P->>api: name
+  api->>store: get
+  api-->>P: challenge
+  P->>api: signature
+  api->>store:
+  Note over P,api: only once
+\`\`\`
+
+\`\`\`mermaid
+erDiagram
+  p[Person] {
+    string name
+  }
+  p ||--o{ "Delivery Address" : has
+\`\`\`
+
+\`\`\`mermaid
+flowchart LR
+  main[main reads it] --> greet
+\`\`\`
+`;
+const parts = indexBundle(
+  buildBundle({
+    files: { 'src/a.ts': { after: 'a\n' } },
+    walkthrough: PARTS_WALK,
+    extra: {
+      'openspec/design.md':
+        '# Design\n\n## Context\n\n| Who | What |\n| --- | --- |\n| owner | reads |\n',
+      'openspec/tasks.md':
+        '# Tasks\n\n- [ ] 2.3 The guard\n\n  | Case | Answer |\n  | ---- | ------ |\n  | gone | 410 |\n',
+    },
+    json: { openspec: 'x' },
+  }),
+).index;
+const REFUSES = 'walk:what-the-server-refuses';
+const SIGNS = 'walk:the-browser-signs-the-challenge';
+const SIGNS_PLACE = 'walkthrough step "The browser signs the challenge"';
+
+describe('placeOf a row or a part of a diagram', () => {
+  it.each([
+    [
+      `${REFUSES}/2~r3`,
+      'walkthrough step "What the server refuses", table 2, row 3 ("Counter went down")',
+    ],
+    [
+      `${REFUSES}/2~r4`,
+      'walkthrough step "What the server refuses", table 2, row 4',
+    ],
+    ['openspec:design#context~r1', 'design "Context", row 1 ("owner")'],
+    ['openspec:tasks#2.3~r1', 'task 2.3, row 1 ("gone")'],
+    [
+      `${SIGNS}/1~m4`,
+      `${SIGNS_PLACE}, diagram 1, message 4 (login page → API: signature)`,
+    ],
+    [`${SIGNS}/1~m5`, `${SIGNS_PLACE}, diagram 1, message 5 (API → store)`],
+    [`${SIGNS}/1~n1`, `${SIGNS_PLACE}, diagram 1, note 1 ("only once")`],
+    [`${SIGNS}/1/api`, `${SIGNS_PLACE}, diagram 1, participant API`],
+    [`${SIGNS}/2/p`, `${SIGNS_PLACE}, diagram 2, entity Person`],
+    [
+      `${SIGNS}/2/Delivery%20Address`,
+      `${SIGNS_PLACE}, diagram 2, entity Delivery Address`,
+    ],
+    [`${SIGNS}/3/main`, `${SIGNS_PLACE}, diagram 3, node main`],
+  ])('names %s as %s', (target, place) => {
+    expect(placeOf(target, parts)).toBe(place);
+  });
+
+  it('keeps the number when the index is missing or does not have it', () => {
+    expect(placeOf('walk:login/1~m4')).toBe(
+      'walkthrough step "login", block 1, message 4',
+    );
+    expect(placeOf('openspec:tasks#2.3~r1')).toBe('task 2.3, row 1');
+    expect(placeOf(`${SIGNS}/1~n9`, parts)).toBe(
+      `${SIGNS_PLACE}, diagram 1, note 9`,
+    );
+  });
+
+  it('words a moved row and an outdated message with their names, each from its own version', () => {
+    const later = indexBundle(
+      buildBundle({
+        version: 2,
+        files: { 'src/a.ts': { after: 'a\n' } },
+        walkthrough: PARTS_WALK.replace(
+          '| Unknown passkey ',
+          '| No passkey | 400 |\n| Unknown passkey ',
+        ),
+      }),
+    ).index;
+    const indexOf = (version: number) => (version === 1 ? parts : later);
+    expect(
+      threadPlace(
+        thread(`${REFUSES}/2~r3`, {
+          version: 2,
+          result: 'moved',
+          target: `${REFUSES}/2~r4`,
+        }),
+        indexOf,
+      ),
+    ).toBe(
+      'walkthrough step "What the server refuses", table 2, row 4 ("Counter went down") (moved from walkthrough step "What the server refuses", table 2, row 3 ("Counter went down") in v1)',
+    );
+    expect(
+      threadPlace(
+        thread(`${SIGNS}/1~m1`, { version: 2, result: 'outdated' }),
+        indexOf,
+      ),
+    ).toBe(
+      `${SIGNS_PLACE}, diagram 1, message 1 (login page → API: name) (outdated since v1)`,
+    );
   });
 });
 

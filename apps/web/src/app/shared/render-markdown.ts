@@ -4,11 +4,13 @@ import {
   formatReference,
   isExternalLink,
   itemAt,
+  itemNumber,
   listItems,
   MAX_ITEM_DEPTH,
   parseReference,
   parseTarget,
   slug,
+  tableRows,
   type MarkdownItems,
   type Option,
   type Reference,
@@ -38,11 +40,18 @@ export interface MarkdownOptions {
   readonly inline?: boolean;
   /**
    * The reference whose Markdown this is (add-list-items-and-quick-decisions D6): its list items become targets
-   * `<target>~<path>` and its option lists become decision slots. Without it lists stay plain.
+   * `<target>~<path>` and its option lists become decision slots, and its table rows become targets `<target>~r<n>`
+   * (add-rows-and-diagram-parts D2). Without it lists and tables stay plain.
    */
   readonly target?: string;
   /** Top-level items of the same target in Markdown rendered before this one (a section cut around task rows). */
   readonly itemOffset?: number;
+  /** The path of each top-level item in the target, when they do not simply count on; one without a path stays plain. */
+  readonly itemPaths?: readonly (readonly number[])[];
+  /** Table rows of the same target before this Markdown (in runs rendered before it, or not shown as rows). */
+  readonly rowOffset?: number;
+  /** How many rows the target has in all; a row past them is not its own and stays plain. */
+  readonly rowCount?: number;
   /** The target's own options given from outside (a walkthrough block whose option list follows it): a slot at the end. */
   readonly decision?: readonly Option[];
 }
@@ -422,6 +431,15 @@ const markItems = (
 ): void => {
   const paths = new Map<Element, readonly number[]>();
   const offset = options.itemOffset ?? 0;
+  /** The item's path in the target: its path in this text, with its first number replaced. */
+  const inTarget = ([
+    first = 0,
+    ...rest
+  ]: readonly number[]): readonly number[] => {
+    if (options.itemPaths === undefined) return [first + offset, ...rest];
+    const start = options.itemPaths[first - 1];
+    return start === undefined ? [] : [...start, ...rest];
+  };
   const walk = (
     node: Element | DocumentFragment,
     path: readonly number[],
@@ -434,11 +452,12 @@ const markItems = (
           counter.n++;
           const own = [...path, counter.n];
           paths.set(li, own);
-          const [first = 0, ...rest] = own;
-          li.setAttribute(
-            TARGET_ATTR_NAME,
-            `${target}~${[first + offset, ...rest].join('.')}`,
-          );
+          const inside = inTarget(own);
+          if (inside.length > 0 && inside.length <= MAX_ITEM_DEPTH)
+            li.setAttribute(
+              TARGET_ATTR_NAME,
+              `${target}~${itemNumber(inside)}`,
+            );
           walk(li, own, { n: 0 });
         }
       } else if (child.tagName === 'BLOCKQUOTE') walk(child, path, counter);
@@ -465,6 +484,25 @@ const markItems = (
         : (owner.getAttribute(TARGET_ATTR_NAME) ?? target);
     list.replaceWith(decisionSlot(doc, ref, known ?? optionsOfList(list)));
   }
+};
+
+/**
+ * Numbers the `<tr>`s of every `<tbody>` in document order, as the format's `tableRows` does (header rows are none),
+ * and gives each `data-cb-target`. Runs after {@link markItems}, which takes the option lists out: they hold no
+ * rows. Should the DOM and the format not count the same, no row is a target rather than a wrong one.
+ */
+const markRows = (
+  root: DocumentFragment,
+  source: string,
+  target: string,
+  { rowOffset = 0, rowCount = Infinity }: MarkdownOptions,
+): void => {
+  const rows = Array.from(root.querySelectorAll('tbody > tr'));
+  if (rows.length === 0 || rows.length !== tableRows(source).length) return;
+  rows.forEach((row, i) => {
+    const n = rowOffset + i + 1;
+    if (n <= rowCount) row.setAttribute(TARGET_ATTR_NAME, `${target}~r${n}`);
+  });
 };
 
 const serialize = (fragment: DocumentFragment): string => {
@@ -509,6 +547,7 @@ export const renderMarkdown = (
     finishLink(link, options);
   if (options.target !== undefined && options.inline !== true) {
     markItems(fragment, source, options.target, options);
+    markRows(fragment, source, options.target, options);
     if (options.decision !== undefined && options.decision.length > 0)
       fragment.append(
         decisionSlot(fragment.ownerDocument, options.target, options.decision),
@@ -530,6 +569,8 @@ export const sanitizeSvg = (svg: string): DocumentFragment =>
       FORBID_TAGS: ['foreignObject', 'script', 'a', 'use', 'image'],
       FORBID_ATTR: ['href', 'xlink:href'],
       ALLOW_DATA_ATTR: false,
+      // Mermaid's names of a sequence diagram's parts (add-rows-and-diagram-parts D5).
+      ADD_ATTR: ['data-et', 'data-id', 'data-from', 'data-to'],
       RETURN_DOM_FRAGMENT: true,
     }),
   );

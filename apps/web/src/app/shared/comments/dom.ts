@@ -4,6 +4,11 @@ import { quoteOf, type TextQuote } from '@changebook/format';
 export const TARGET_ATTR = 'data-cb-target';
 /** Optional: the label the outline shows instead of the one made from the reference. */
 export const LABEL_ATTR = 'data-cb-label';
+/**
+ * On a second element of the same target (the lower box of a participant): it picks the target like the first one, but
+ * has no pin and no stop of the Tab key, and what looks for the target finds the first one.
+ */
+export const TWIN_ATTR = 'data-cb-twin';
 /** Optional, inside a target: where its pin goes (a diff line's code cell); without one the pin floats at its top right. */
 export const PIN_SLOT_ATTR = 'data-cb-pin';
 /** An empty element a diff renders after a line, where open threads of that line dock (value: the line's reference). */
@@ -189,6 +194,25 @@ export const targetsIn = (root: ParentNode): readonly Element[] =>
   [...root.querySelectorAll<Element>(TARGET_SELECTOR)].filter(
     (el) => el.closest(`[${UI_ATTR}]`) === null,
   );
+
+/** The targets in a root without their second handles: one element per place. */
+export const placesIn = (root: ParentNode): readonly Element[] =>
+  targetsIn(root).filter((el) => !el.hasAttribute(TWIN_ATTR));
+
+/** The element of a target that has its pin and takes the focus: itself, or for a second handle the first element. */
+export const mainOf = (target: Element): Element =>
+  target.hasAttribute(TWIN_ATTR)
+    ? (placesIn(target.closest('svg') ?? target.ownerDocument).find(
+        (el) => refOf(el) === refOf(target),
+      ) ?? target)
+    : target;
+
+/** Gives the focus to a target, HTML or a part of a diagram, without scrolling to it. */
+export const focusPlace = (target: Element): void => {
+  const main = mainOf(target);
+  if (main instanceof HTMLElement || main instanceof SVGElement)
+    main.focus({ preventScroll: true });
+};
 
 /** A selector for elements whose `attr` is exactly `value` (references hold `#`, `/`, `'`; quotes are escaped). */
 export const attrSelector = (attr: string, value: string): string =>

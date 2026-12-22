@@ -73,8 +73,16 @@ describe('OpenSpec parsing', () => {
         done: false,
         line: 3,
         items: [],
+        rows: [],
       },
-      { number: '2.4', text: 'Done', done: true, line: 4, items: [] },
+      {
+        number: '2.4',
+        text: 'Done',
+        done: true,
+        line: 4,
+        items: [],
+        rows: [],
+      },
     ]);
   });
 });

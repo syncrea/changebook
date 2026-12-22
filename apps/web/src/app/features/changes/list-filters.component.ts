@@ -80,12 +80,16 @@ const OPTIONS: readonly StatusOption[] = [
       id="list-repo"
       appField
       class="min-w-40 pr-2"
-      [value]="filters().repo"
       (change)="pickRepo($event)"
     >
-      <option value="">All repositories</option>
+      <!-- Chosen on the options: a value on the select is lost when its options come later than it. -->
+      <option value="" [selected]="filters().repo === ''">
+        All repositories
+      </option>
       @for (repo of repos(); track repo) {
-        <option [value]="repo">{{ repo }}</option>
+        <option [value]="repo" [selected]="repo === filters().repo">
+          {{ repo }}
+        </option>
       }
     </select>
     <div class="relative w-60 max-phone:w-full">

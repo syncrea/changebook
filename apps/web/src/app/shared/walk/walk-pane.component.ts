@@ -8,6 +8,7 @@ import {
 } from '@angular/core';
 import { DomSanitizer } from '@angular/platform-browser';
 import {
+  formatReference,
   locateReference,
   type Reference,
   type VersionIndex,
@@ -33,8 +34,8 @@ type WalkTarget =
       readonly kind: 'blocks';
       readonly heading: string | null;
       readonly blocks: readonly BlockView[];
-      /** A node to mark, `walk:<step>/<n>/<node>`. */
-      readonly node: string | null;
+      /** The part of a block to mark: a node, message, note, table row or list item. */
+      readonly part: string | null;
     }
   | { readonly kind: 'image'; readonly src: string; readonly path: string }
   | {
@@ -63,10 +64,12 @@ const walkTarget = (
       block === undefined
         ? step.blocks
         : step.blocks.filter((b) => b.target === block),
-    node:
-      block === undefined || parsed.node === undefined
+    part:
+      parsed.node === undefined &&
+      parsed.part === undefined &&
+      parsed.item === undefined
         ? null
-        : `${block}/${parsed.node}`,
+        : formatReference(parsed),
   };
 };
 
@@ -109,7 +112,7 @@ export const walkTargetOf = (
         <div
           class="text-ui text-story"
           appRefLinks
-          [activeRef]="activeNode()"
+          [activeRef]="activePart()"
           (openRef)="open($event)"
         >
           @if (heading(); as h) {
@@ -202,10 +205,10 @@ export class WalkPaneComponent {
       : null;
   });
 
-  /** A node opened in the pane is marked in its diagram like an open reference. */
-  readonly activeNode = computed(() => {
+  /** A part opened in the pane is marked in its block like an open reference. */
+  readonly activePart = computed(() => {
     const target = this.target();
-    return target.kind === 'blocks' ? target.node : null;
+    return target.kind === 'blocks' ? target.part : null;
   });
 
   readonly image = computed(() => {

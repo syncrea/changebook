@@ -48,7 +48,7 @@ import { ComposerComponent, type ComposerCancel } from './composer.component';
 import { composerDecision } from './decision-control.component';
 import { DecisionSlots, injectDecide } from './decision-slots';
 import { besideTarget, isPhone, keepInView } from './overlay-position';
-import { composerDockOf, LABEL_ATTR, refOf, UI_ATTR } from './dom';
+import { composerDockOf, focusPlace, LABEL_ATTR, refOf, UI_ATTR } from './dom';
 import { targetLabel } from './labels';
 import { pinTargetOf } from './lines';
 import { ownPinOf, pinGroupsOf, threadNumbers, type PinGroup } from './pins';
@@ -497,8 +497,7 @@ export class CommentLayerComponent {
     }
     const element = this.composing()?.element;
     this.#closeComposer();
-    if (element instanceof HTMLElement && this.mode.on())
-      element.focus({ preventScroll: true });
+    if (element !== undefined && this.mode.on()) focusPlace(element);
   }
 
   #closeComposer(): void {

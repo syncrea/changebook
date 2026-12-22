@@ -6,12 +6,15 @@ import {
   parseTasks,
 } from '../openspec/parse.js';
 import { flatItems, type ListItem } from '../markdown/items.js';
+import type { TableRow } from '../markdown/rows.js';
 import { parsePatch, type PatchFile } from '../patch/parse.js';
 import {
   classifyLink,
   formatItem,
+  formatPart,
   formatReference,
   type LineRange,
+  type PartKind,
   type Side,
 } from '../references/parse.js';
 import { readBundleJson } from '../schema/bundle.js';
@@ -96,14 +99,29 @@ export const changedRuns = (file: PatchFile): readonly LineRange[] => {
   return runs;
 };
 
-/** A target's reference followed by the references of all its list items. */
+const partRefs = (
+  ref: string,
+  kind: PartKind,
+  parts: readonly { readonly n: number }[],
+): readonly string[] =>
+  parts.map(({ n }) => `${ref}${formatPart({ kind, n })}`);
+
+/** A target's reference followed by the references of all its list items and table rows. */
 const withItems = (
   ref: string,
-  items: readonly ListItem[],
+  held: {
+    readonly items: readonly ListItem[];
+    readonly rows: readonly TableRow[];
+  },
 ): readonly string[] => [
   ref,
-  ...flatItems(items).map((item) => `${ref}${formatItem(item.path)}`),
+  ...flatItems(held.items).map((item) => `${ref}${formatItem(item.path)}`),
+  ...partRefs(ref, 'row', held.rows),
 ];
+
+/** The reference of a diagram's box. */
+const nodeRef = (step: string, block: number, node: string): string =>
+  formatReference({ kind: 'walk', step, block, node });
 
 const walkTargetRefs = (
   walkthrough: Walkthrough | undefined,
@@ -111,9 +129,19 @@ const walkTargetRefs = (
   (walkthrough?.steps ?? []).flatMap((step) => [
     `walk:${step.slug}`,
     ...step.blocks.flatMap((block) => [
-      ...withItems(`walk:${step.slug}/${block.n}`, block.items),
-      ...(block.diagram?.nodes ?? []).map(
-        (node) => `walk:${step.slug}/${block.n}/${node.id}`,
+      ...withItems(`walk:${step.slug}/${block.n}`, block),
+      ...(block.diagram?.nodes ?? []).map((node) =>
+        nodeRef(step.slug, block.n, node.id),
+      ),
+      ...partRefs(
+        `walk:${step.slug}/${block.n}`,
+        'message',
+        block.diagram?.messages ?? [],
+      ),
+      ...partRefs(
+        `walk:${step.slug}/${block.n}`,
+        'note',
+        block.diagram?.notes ?? [],
       ),
     ]),
   ]);
@@ -125,23 +153,20 @@ const openSpecTargetRefs = (
     ? []
     : [
         ...openspec.documents.flatMap((doc) => [
-          ...withItems(`openspec:${doc.name}`, doc.items),
+          ...withItems(`openspec:${doc.name}`, doc),
           ...doc.sections.flatMap((s) =>
-            withItems(
-              `openspec:${doc.name}#${s.shortAnchor ?? s.slug}`,
-              s.items,
-            ),
+            withItems(`openspec:${doc.name}#${s.shortAnchor ?? s.slug}`, s),
           ),
         ]),
         ...openspec.tasks.flatMap((task) =>
-          withItems(`openspec:tasks#${task.number}`, task.items),
+          withItems(`openspec:tasks#${task.number}`, task),
         ),
         ...openspec.specs.flatMap((spec) => [
           `spec:${spec.capability}`,
           ...spec.requirements.flatMap((r) => [
-            ...withItems(`spec:${spec.capability}#${r.slug}`, r.items),
+            ...withItems(`spec:${spec.capability}#${r.slug}`, r),
             ...r.scenarios.flatMap((s) =>
-              withItems(`spec:${spec.capability}#${r.slug}/${s.slug}`, s.items),
+              withItems(`spec:${spec.capability}#${r.slug}/${s.slug}`, s),
             ),
           ]),
         ]),
@@ -174,7 +199,7 @@ const madeRefs = (
       for (const click of block.diagram?.clicks ?? [])
         made.push({
           ref: click.ref,
-          place: `walk:${step.slug}/${block.n}/${click.node}`,
+          place: nodeRef(step.slug, block.n, click.node),
           file: 'walkthrough.md',
           line: block.line + 1 + click.offset,
           via: 'click',

@@ -55,6 +55,7 @@ import {
   stepThreadsOf,
   stepViewsOf,
 } from '../../shared/walk/walk-view';
+import { StepRailComponent } from './step-rail.component';
 
 /** Air below the sticky step line before a step counts as the one in view. */
 const SPY_AIR = 96;
@@ -91,6 +92,7 @@ const plural = (n: number, one: string, many: string): string =>
     RefLinksDirective,
     RouterLink,
     VerdictRowComponent,
+    StepRailComponent,
     WalkBlockComponent,
   ],
   providers: [ReviewedStore],
@@ -101,35 +103,11 @@ const plural = (n: number, one: string, many: string): string =>
   },
   template: `
     <ng-template #stepRail>
-      <div class="flex flex-col gap-1 pt-1.5">
-        @for (step of railSteps(); track step.slug) {
-          <button
-            type="button"
-            class="group relative grid size-9 place-items-center rounded-rail border-0 bg-transparent p-0 font-mono text-address font-medium text-mist transition-[background-color,color] duration-(--app-press) ease-app hover:bg-quiet hover:text-ink aria-[current=step]:bg-paper aria-[current=step]:font-semibold aria-[current=step]:text-ink aria-[current=step]:shadow-ring"
-            [attr.aria-current]="step.current ? 'step' : null"
-            [attr.aria-label]="step.label"
-            (click)="goTo(step.number)"
-          >
-            @if (step.number === 0) {
-              <app-icon name="walkthrough" class="size-3.75" />
-            } @else {
-              <span [class.opacity-45]="step.dimmed">{{ step.number }}</span>
-            }
-            @if (step.threads) {
-              <span
-                class="absolute top-1.5 right-1.5 size-1.5 rounded-full"
-                [class]="step.threads === 'open' ? 'bg-pencil' : 'bg-edge'"
-                aria-hidden="true"
-              ></span>
-            }
-            <span
-              class="pointer-events-none absolute top-1/2 left-11 z-5 -translate-y-1/2 rounded-small bg-ink px-2 py-1.25 font-sans text-label font-medium whitespace-nowrap text-paper opacity-0 transition-opacity duration-(--app-press) group-hover:opacity-100 group-focus-visible:opacity-100"
-              aria-hidden="true"
-              >{{ step.name }}</span
-            >
-          </button>
-        }
-      </div>
+      <app-step-rail
+        [steps]="railSteps()"
+        [current]="current()"
+        (go)="goTo($event)"
+      />
     </ng-template>
 
     <article
@@ -437,7 +415,6 @@ export class WalkthroughTabComponent {
       name: step.name,
       label: `${step.number === 0 ? 'Intro' : `Step ${step.number}: ${step.name}`}${this.#newsLabel(step.slug)}`,
       dimmed: this.marks().get(step.slug) === 'same',
-      current: step.number === this.current(),
       threads: this.#stepThreads().get(step.slug) ?? null,
     })),
   );
