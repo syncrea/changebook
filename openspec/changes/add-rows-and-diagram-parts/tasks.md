@@ -99,10 +99,10 @@ The owner approved the plan: all five other kinds of boxes come now (1.5, 3.3), 
 
 ## 6. The check together (after 2 to 5)
 
-- [ ] 6.1 `apps/e2e/src/rows-and-parts.e2e.ts` (new): the owner comments on a row, a participant (by its bottom box) and a
+- [x] 6.1 `apps/e2e/src/rows-and-parts.e2e.ts` (new): the owner comments on a row, a participant (by its bottom box) and a
       message; the agent's `comments` names all three; version 2 inserts a row and a message above them and renames the
       participant; the pins sit on the right ones. The same by keyboard for one row.
-- [ ] 6.2 `apps/e2e/src/phone.e2e.ts`: a tap on a row and on a message opens the composer for it; the pin stays at its message
+- [x] 6.2 `apps/e2e/src/phone.e2e.ts`: a tap on a row and on a message opens the composer for it; the pin stays at its message
       after the diagram was scrolled sideways; a message with words is at least 24 px high.
-- [ ] 6.3 A version plan (minor), then `npm run build`, `npm test`, `npm run typecheck`, `npm run lint`, `npm run e2e`,
+- [x] 6.3 A version plan (minor), then `npm run build`, `npm test`, `npm run typecheck`, `npm run lint`, `npm run e2e`,
       `npm run check:private` and `npx -y @fission-ai/openspec validate --all` green.
