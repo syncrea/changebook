@@ -51,7 +51,7 @@ The place says where it sits in the latest version:
 
 - a file and lines: `src/guard.ts:12-13`, possibly with `(moved from 10-11 in v1)`;
 - a walkthrough block: `walkthrough step "The guard checks the passkey", paragraph 2`, or a diagram node:
-  `walkthrough step "The guard checks the passkey", diagram 1, node guard`;
+  `walkthrough step "The guard checks the passkey", diagram 1, node guard` (an entity of an ER diagram: `entity ORDER`);
 - a requirement or scenario (`spec auth / Requirement 'Log in with a passkey'`), a design decision
   (`D1 A missing value falls back`), a task, or `the change as a whole`;
 - a list item: `design "Open Questions", item 3`, `proposal "What Changes", item 2.1`,
