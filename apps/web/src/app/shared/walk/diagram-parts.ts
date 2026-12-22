@@ -17,6 +17,8 @@ const TWIN = 'data-cb-twin';
 const NAMES = ['data-et', 'data-id', 'data-from', 'data-to'] as const;
 /** The rectangle of a message or note that comment mode outlines and tints (styles.css). */
 const AREA = 'cb-area';
+/** The invisible rectangle behind a participant drawn as a figure (an actor, a database), whose lines are thin. */
+const HIT = 'cb-hit';
 /** How far the area of a message reaches below its arrow, and above one without words. */
 const BELOW_ARROW = 6;
 const ABOVE_BARE_ARROW = 5;
@@ -324,11 +326,37 @@ export const removeNames = (root: ParentNode): void => {
     for (const name of NAMES) element.removeAttribute(name);
 };
 
+/** Puts a rectangle that can be hit behind every participant drawn as a figure, both of its boxes. */
+const fillFigures = (root: ParentNode): void => {
+  for (const figure of root.querySelectorAll<SVGGElement>(
+    '.actor-man[data-cb-target]',
+  )) {
+    if (figure.querySelector(`:scope > .${HIT}`) !== null) continue;
+    const box = figure.getBBox();
+    if (box.width === 0) continue;
+    const hit = figure.ownerDocument.createElementNS(SVG, 'rect');
+    for (const [name, value] of [
+      ['class', HIT],
+      ['x', box.x],
+      ['y', box.y],
+      ['width', box.width],
+      ['height', box.height],
+      ['rx', 4],
+      ['fill', 'none'],
+      ['stroke', 'none'],
+      ['pointer-events', 'all'],
+    ] as const)
+      hit.setAttribute(name, String(value));
+    figure.prepend(hit);
+  }
+};
+
 /**
  * Widens the areas of messages whose words are wider than their arrow (a message to oneself), once the SVG is on the
- * page and the browser knows how wide words are.
+ * page and the browser knows how wide words are; and makes figures of participants easy to hit.
  */
 export const fitAreas = (root: ParentNode): void => {
+  fillFigures(root);
   for (const area of root.querySelectorAll<SVGRectElement>(
     `.cb-part > .${AREA}`,
   )) {
@@ -351,6 +379,7 @@ export const fitAreas = (root: ParentNode): void => {
 
 /** Takes the marks of comment targets out of a copy of a diagram (the figure viewer). */
 export const unmarkDiagram = (root: ParentNode): void => {
+  for (const hit of root.querySelectorAll(`.${HIT}`)) hit.remove();
   for (const area of root.querySelectorAll(`.${AREA}`))
     if (area.classList.length === 1) area.remove();
     else area.classList.remove(AREA);
