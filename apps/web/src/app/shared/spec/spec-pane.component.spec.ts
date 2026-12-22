@@ -54,6 +54,19 @@ describe('the spec pane (D3, D7)', () => {
     ).not.toContain('bg-mark-line');
   });
 
+  it.each([
+    ['openspec:design#open-questions~1', 'Open Questions'],
+    ['spec:greeting#greet-by-name/no-name~2', 'Greet by name'],
+  ])('shows where %s is, and marks it', async (reference, around) => {
+    const { element } = await show(exampleIndex(), reference);
+    expect(element.textContent).toContain(around);
+    const marked = [...element.querySelectorAll('.cb-active')];
+    expect(marked.map((el) => el.getAttribute('data-cb-target'))).toEqual([
+      reference,
+    ]);
+    expect(specPaneBody(exampleIndex(), `${reference}9`).kind).toBe('missing');
+  });
+
   it('opens a reference inside a requirement', async () => {
     const { element, opened } = await show(
       richIndex(),

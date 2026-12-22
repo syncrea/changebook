@@ -143,10 +143,10 @@ export class RefLinksDirective {
     const active = canonicalOf(this.activeRef());
     for (const element of Array.from(
       this.#host.nativeElement.querySelectorAll(
-        '[data-ref], g[data-cb-target]',
+        '[data-ref], :is(g, tr, li)[data-cb-target]',
       ),
     )) {
-      // A chip or node linking the open reference, or the node that is the open reference (`walk:…/<node>`).
+      // A chip or node linking the open reference, or the part that is the open reference (`walk:…/<node>`, `~r3`).
       const on =
         active !== undefined &&
         (element.getAttribute('data-ref') === active ||

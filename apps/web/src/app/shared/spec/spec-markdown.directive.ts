@@ -15,7 +15,8 @@ import { renderMarkdown, type MarkdownOptions } from '../render-markdown';
 /**
  * Shows bundle Markdown through the sanitizing pipeline (`renderMarkdown`, add-web D8) and turns clicks on its
  * reference chips into `openReference` (Ctrl/Cmd-click passes the event on, so the page opens the tab). The chip
- * whose target is open in the pane shows open (`aria-expanded`, the highlighter).
+ * whose target is open in the pane shows open (`aria-expanded`, the highlighter), and so does the open list item or
+ * table row itself.
  *
  * The one place of the spec view that writes `innerHTML`, always with the output of the shared `renderMarkdown`.
  *
@@ -60,6 +61,15 @@ export class SpecMarkdownDirective {
       chip.setAttribute(
         'aria-expanded',
         String(chip.getAttribute('data-ref') === open),
+      );
+    for (const part of Array.from(
+      this.#host.nativeElement.querySelectorAll(
+        'tr[data-cb-target], li[data-cb-target]',
+      ),
+    ))
+      part.classList.toggle(
+        'cb-active',
+        part.getAttribute('data-cb-target') === open,
       );
   }
 

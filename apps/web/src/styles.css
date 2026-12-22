@@ -513,6 +513,15 @@ body {
     fill: none !important;
     animation: none !important;
   }
+  /* The open reference is a table row, a list item or a step of a scenario. */
+  :is(tr, li, div).cb-active {
+    background-color: var(--color-mark-line);
+  }
+  tr.cb-active {
+    box-shadow:
+      inset 0 1px 0 var(--color-mark-edge),
+      inset 0 -1px 0 var(--color-mark-edge);
+  }
   .cb-pulse {
     animation: var(--animate-place-pulse);
   }

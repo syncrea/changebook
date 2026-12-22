@@ -115,6 +115,10 @@ const noBacklinks = (): readonly BacklinkRow[] => [];
                 <dl class="m-0 flex flex-col gap-y-1 text-button">
                   @for (step of scenario.steps; track $index) {
                     <div
+                      [class.cb-active]="
+                        openRef() !== null &&
+                        openRef() === stepRef(scenario, $index)
+                      "
                       class="-mx-1 grid grid-cols-[3.25rem_1fr] gap-x-2.5 rounded-small px-1"
                       [attr.data-cb-target]="stepRef(scenario, $index)"
                     >
