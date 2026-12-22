@@ -1,3 +1,22 @@
+## v0.8.0 — 2026-12-22
+
+### New
+
+- **Comment on one row of a table.** In comment mode every row is a place of its own, in the walkthrough and in the OpenSpec documents. Your comment says which row it means, and stays with it when rows are added or moved.
+
+  **Comment on the parts of a diagram.** In sequence diagrams you can point at a participant (its upper or its lower box), a message or a note; entities and the boxes of architecture, C4, requirement, kanban and block diagrams can be picked too. The agent reads "message 4 (login page → API: signature)" instead of "the diagram".
+
+  **Links to rows and messages.** A link to a row, a list item, a message or a note opens its place with that part marked.
+
+  On a phone nothing stays outlined any more after a tap. Comments on list items under a scenario's step sit on the right item.
+
+
+### Improvements & fixes
+
+- **Find your way in a long change.** The step list beside the walkthrough scrolls when it is longer than the window and keeps the step you are reading in sight. Once the top of the page is out of view, a home icon in the bar leads back to the list of changes.
+
+  The repository filter of the list shows the repository it filters by, also when you come from a link.
+
 ## v0.7.0 — 2026-12-21
 
 ### New
