@@ -103,6 +103,9 @@ count too: a row in a list item belongs to the block or section, not to the item
   text of its first cell.
 - One function, `tableRows(markdown)` in `packages/format/src/markdown/rows.ts`, answers `{ n, name, text, line }`. The
   parsers put them on blocks, sections, documents, tasks, requirements and scenarios, beside `items`.
+- **The web marks rows only when it shows the same ones as the format**: it cuts a document into its own parts, and a table
+  with odd indentation (right under a task's words, without its indentation) can end up in another part. Then those rows
+  stay without a place rather than on a wrong one, and a comment goes on the section or task.
 
 ### D3 Two lists: what can be linked, what can be commented on
 
