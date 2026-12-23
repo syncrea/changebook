@@ -88,4 +88,23 @@ describe('the pins of rows and of the parts of diagrams', () => {
     expect(pins()[0]?.style.left).toBe('200px');
     expect(pins()[0]?.style.top).toBe('80px');
   });
+
+  it('places pins in a figure viewed large in shares of its size, and none in other overlays', () => {
+    const { marks } = setUp(`<div class="cdk-overlay-container">
+      <div data-cb-figure><div id="host"><svg><g data-cb-target="walk:a/1/x"></g></svg></div></div>
+      <p data-cb-target="walk:a/1/x">a preview</p>
+    </div>`);
+    at(document.querySelector('#host'), {
+      left: 100,
+      top: 50,
+      width: 400,
+      height: 200,
+    });
+    at(document.querySelector('g'), { right: 200, top: 100 });
+    marks.sync(state(['walk:a/1/x']));
+    const [pin, ...more] = pins();
+    expect(more).toEqual([]);
+    expect(pin?.style.left).toBe('25%');
+    expect(pin?.style.top).toBe('25%');
+  });
 });

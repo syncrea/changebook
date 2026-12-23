@@ -91,6 +91,35 @@ export const zoomAt = (
   };
 };
 
+/** How far to move a stretch from `start` to `end` so that it lies in a room of `size`, `margin` from its edges. */
+const intoRoom = (
+  start: number,
+  end: number,
+  size: number,
+  margin: number,
+): number =>
+  start < margin || end - start > size - 2 * margin
+    ? margin - start
+    : Math.min(size - margin - end, 0);
+
+/** Moves the figure as little as needed to show `part` (in shares of the figure, 0 to 1); a larger one from its start. */
+export const showPart = (
+  view: View,
+  content: Size,
+  stage: Size,
+  part: Point & Size,
+): View => {
+  const width = content.width * view.scale;
+  const height = content.height * view.scale;
+  const x = view.x + part.x * width;
+  const y = view.y + part.y * height;
+  return panBy(
+    view,
+    intoRoom(x, x + part.width * width, stage.width, FIT_PADDING),
+    intoRoom(y, y + part.height * height, stage.height, FIT_PADDING),
+  );
+};
+
 /** Moves the figure by `dx`, `dy`. */
 export const panBy = (view: View, dx: number, dy: number): View => ({
   scale: view.scale,

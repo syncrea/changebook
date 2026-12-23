@@ -25,8 +25,7 @@ import { KeyDirective } from '../key.directive';
         <span
           ><b class="font-semibold">Comment mode</b
           ><span class="max-phone:hidden">
-            · click a part or select text ·
-            <kbd appKey tone="on-fill">Esc</kbd> to leave</span
+            · {{ hint() }} · <kbd appKey tone="on-fill">Esc</kbd> to leave</span
           ></span
         >
         <span class="sr-only">{{ bannerText() }}</span>
@@ -113,6 +112,9 @@ export class FeedbackBarComponent {
   readonly drafts = input.required<number>();
   /** Decisions of the version shown nobody picked yet (add-list-items-and-quick-decisions D11). */
   readonly openDecisions = input(0);
+
+  /** What the banner says to do. */
+  readonly hint = input('click a part or select text');
 
   readonly review = output();
   readonly done = output();

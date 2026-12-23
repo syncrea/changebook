@@ -1,11 +1,16 @@
 import type { Injector } from '@angular/core';
 import type { SafeHtml } from '@angular/platform-browser';
 
+import { TARGET_ATTR, TARGET_SELECTOR } from '../comments/dom';
+
 /**
  * A figure to view large: a diagram's finished, sanitized SVG (the same markup the page shows, never rendered
  * again) or an image of the bundle.
  */
-export type Figure =
+export type Figure = {
+  /** The place it is about, for a comment on the whole of it. */
+  readonly target?: string;
+} & (
   | {
       readonly kind: 'diagram';
       /** What the viewer is named by ("Diagram of step 2"). */
@@ -20,7 +25,8 @@ export type Figure =
       readonly label: string;
       /** The image's URL as the page loaded it (the version's asset route). */
       readonly src: string;
-    };
+    }
+);
 
 /** A linked node activated in the viewer: the page follows it as if it had been activated there. */
 export interface FigureFollow {
@@ -51,7 +57,12 @@ export const openFigure = async (
   origin: HTMLElement,
 ): Promise<FigureFollow | undefined> => {
   const { openFigureViewer } = await import('./figure-viewer.component');
-  return openFigureViewer(injector, figure, origin);
+  const target = origin.closest(TARGET_SELECTOR)?.getAttribute(TARGET_ATTR);
+  return openFigureViewer(
+    injector,
+    target == null ? figure : { ...figure, target },
+    origin,
+  );
 };
 
 /**

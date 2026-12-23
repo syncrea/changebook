@@ -416,6 +416,8 @@
   svg .cb-part[data-cb-picked] > .cb-area {
     fill: var(--color-pencil-tint) !important;
   }
+  /* Browsers ring a focused part of an SVG also after a click or tap, where nothing is to stay outlined. */
+  svg [data-cb-target]:focus:not(:focus-visible),
   [data-commenting] svg [data-cb-target]:focus-visible {
     outline: none;
   }
@@ -448,6 +450,10 @@
  */
 .cdk-overlay-container .cdk-global-overlay-wrapper {
   height: calc(100% - var(--keyboard, 0px));
+}
+/* The figure viewer stays the whole screen: made shorter, its head would leave it. */
+.cdk-overlay-container .cdk-global-overlay-wrapper:has(> .cb-figure-viewer) {
+  height: 100%;
 }
 /* Room to scroll the end of the page above the keyboard. */
 body {

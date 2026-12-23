@@ -1,26 +1,34 @@
 import { Dialog, DIALOG_DATA, DialogRef } from '@angular/cdk/dialog';
+import { DOCUMENT } from '@angular/common';
 import {
   afterNextRender,
+  afterRenderEffect,
   Component,
   computed,
   DestroyRef,
   ElementRef,
   inject,
   signal,
+  untracked,
   viewChild,
   type Injector,
 } from '@angular/core';
 
 import { ButtonDirective } from '../button.directive';
 import { IconComponent } from '../icon.component';
-import { unmarkDiagram } from '../walk/diagram-parts';
+import { FeedbackBarComponent } from '../comments/feedback-bar.component';
+import { TargetLabelComponent } from '../comments/target-label.component';
+import { KeyDirective } from '../key.directive';
+import { fitAreas, unmarkDiagram } from '../walk/diagram-parts';
 import type { Figure, FigureFollow } from './figure';
+import { FIGURE_ATTR, FigureComments } from './figure-comments';
 import {
   clampView,
   fitView,
   limitsFor,
   panBy,
   pinch,
+  showPart,
   wheelFactor,
   ZOOM_STEP,
   zoomAt,
@@ -31,6 +39,8 @@ import {
 
 /** How far a pointer moves before a press becomes a drag (and no longer a click on a node). */
 const DRAG_THRESHOLD = 4;
+/** The same for a finger, which never rests quite still in a tap. */
+const TOUCH_THRESHOLD = 10;
 /** How far an arrow key moves the figure (Shift: three times as far). */
 const ARROW_STEP = 64;
 /** The size of an image the browser does not know the size of (an SVG without one). */
@@ -62,14 +72,24 @@ export const svgSize = (svg: Element): Size => {
  * A figure full screen (DESIGN.md "Figures"): on paper, fitted to the screen, with zoom out, the zoom level
  * (it fits again), zoom in and close. The wheel and a trackpad pinch zoom at the pointer, a drag moves the
  * figure, two fingers pinch and move it; the keys `+` `−` `0` and the arrows do the same. A diagram's linked
- * nodes stay links: activating one closes the viewer and answers it, for the page to follow. Nothing here is a
- * comment target (the dialog lives in the overlay, which comment mode leaves alone).
+ * nodes stay links: activating one closes the viewer and answers it, for the page to follow. Where the page has
+ * comments (`FigureComments`), so has the viewer: the figure and a diagram's parts are the page's places again, with
+ * their pins; the Comment button and `c` switch comment mode, a click or tap then comments, a drag still moves. Esc
+ * leaves the composer, the thread, comment mode, then the viewer.
  */
 @Component({
   selector: 'app-figure-viewer',
-  imports: [ButtonDirective, IconComponent],
+  imports: [
+    ButtonDirective,
+    FeedbackBarComponent,
+    IconComponent,
+    KeyDirective,
+    TargetLabelComponent,
+  ],
   host: {
-    class: 'flex h-dvh w-screen flex-col bg-paper text-ink',
+    class: 'flex h-dvh w-screen flex-col bg-paper text-ink [--bar-h:52px]',
+    [FIGURE_ATTR]: '',
+    '[attr.data-commenting]': 'commenting() ? "" : null',
     '(keydown)': 'key($event)',
   },
   template: `
@@ -82,6 +102,27 @@ export const svgSize = (svg: Element): Size => {
       >
         {{ figure.label }}
       </h2>
+      @if (comments(); as c) {
+        <button
+          type="button"
+          appButton
+          class="mr-2 max-phone:h-8.5 max-phone:min-w-8.5 max-phone:px-2"
+          title="Comment (c)"
+          aria-label="Comment"
+          aria-keyshortcuts="c"
+          [attr.aria-pressed]="commenting()"
+          (click)="c.toggle()"
+        >
+          <app-icon name="comment" />
+          <span class="max-phone:hidden">Comment</span>
+          <kbd
+            appKey
+            [tone]="commenting() ? 'on-fill' : 'light'"
+            class="max-phone:hidden"
+            >c</kbd
+          >
+        </button>
+      }
       <button
         type="button"
         appButton
@@ -134,13 +175,15 @@ export const svgSize = (svg: Element): Size => {
     </header>
     <div
       #stage
-      class="relative min-h-0 flex-1 touch-none overflow-hidden outline-none select-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink"
+      class="sheet min-h-0 flex-1 touch-none overflow-hidden rounded-none shadow-none outline-none select-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink"
       [class.cursor-grab]="!dragging()"
       [class.cursor-grabbing]="dragging()"
       tabindex="0"
       role="group"
       [attr.aria-label]="stageLabel()"
       data-autofocus
+      (scroll)="scrolled()"
+      (focusin)="focused($event)"
       (wheel)="wheel($event)"
       (pointerdown)="down($event)"
       (pointermove)="move($event)"
@@ -150,11 +193,14 @@ export const svgSize = (svg: Element): Size => {
       (keydown.enter)="enter($event)"
     >
       <div
+        #content
         class="absolute top-0 left-0"
         [class]="animate() ? glide : ''"
         [style.transform]="transform()"
         [style.width.px]="size().width * view().scale"
         [style.height.px]="size().height * view().scale"
+        [attr.data-cb-target]="comments() ? figure.target : null"
+        (transitionend)="comments()?.moved()"
       >
         @switch (figure.kind) {
           @case ('diagram') {
@@ -176,24 +222,49 @@ export const svgSize = (svg: Element): Size => {
           }
         }
       </div>
-      <p
-        class="pointer-events-none absolute bottom-3 left-1/2 m-0 -translate-x-1/2 rounded-full border border-hairline bg-paper/92 px-3 py-1 text-label whitespace-nowrap text-mist"
-        aria-hidden="true"
-      >
-        <span class="[@media(hover:none)]:hidden"
-          >Drag to move · scroll to zoom ·
-          <span class="font-mono">+ − 0</span></span
-        ><span class="hidden [@media(hover:none)]:inline"
-          >Drag to move · pinch to zoom</span
+      @if (!commenting()) {
+        <p
+          class="pointer-events-none absolute bottom-3 left-1/2 m-0 -translate-x-1/2 rounded-full border border-hairline bg-paper/92 px-3 py-1 text-label whitespace-nowrap text-mist"
+          aria-hidden="true"
         >
-      </p>
+          <span class="[@media(hover:none)]:hidden"
+            >Drag to move · scroll to zoom ·
+            <span class="font-mono">+ − 0</span></span
+          ><span class="hidden [@media(hover:none)]:inline"
+            >Drag to move · pinch to zoom</span
+          >
+        </p>
+      }
     </div>
+    @if (comments(); as c) {
+      @if (c.label(); as l) {
+        <app-target-label [label]="l" />
+      }
+      @if (commenting()) {
+        <app-feedback-bar
+          [commenting]="true"
+          [drafts]="c.drafts()"
+          [openDecisions]="c.openDecisions()"
+          hint="click a part · drag to move"
+          (review)="c.review()"
+          (done)="c.toggle()"
+        />
+      }
+    }
   `,
 })
 export class FigureViewerComponent {
   readonly figure = inject<Figure>(DIALOG_DATA);
   readonly #ref =
     inject<DialogRef<FigureFollow, FigureViewerComponent>>(DialogRef);
+
+  readonly #document = inject(DOCUMENT);
+  readonly #figures = inject(FigureComments);
+  /** Comment mode of the page, or null where there is none or the figure is no place to comment on. */
+  readonly comments = computed(() =>
+    this.figure.target === undefined ? null : this.#figures.host(),
+  );
+  readonly commenting = computed(() => this.comments()?.on() === true);
 
   readonly step = ZOOM_STEP;
   readonly glide = GLIDE;
@@ -202,6 +273,7 @@ export class FigureViewerComponent {
   readonly imageSrc = this.figure.kind === 'image' ? this.figure.src : null;
 
   readonly stage = viewChild.required<ElementRef<HTMLElement>>('stage');
+  readonly content = viewChild.required<ElementRef<HTMLElement>>('content');
   readonly diagram = viewChild<ElementRef<HTMLElement>>('diagram');
   readonly image = viewChild<ElementRef<HTMLImageElement>>('image');
 
@@ -241,6 +313,16 @@ export class FigureViewerComponent {
     this.#ref.disableClose = true; // Esc is ours (the page's shortcuts must not see it); a scrim click still closes.
     this.#ref.backdropClick.subscribe(() => this.close());
     const destroyRef = inject(DestroyRef);
+    this.#listen(destroyRef);
+    // Pins are placed on the drawn figure; the label and the composer follow it as it moves.
+    afterRenderEffect(() => {
+      this.size();
+      untracked(() => this.comments()?.refresh());
+    });
+    afterRenderEffect(() => {
+      this.view();
+      untracked(() => this.comments()?.moved());
+    });
     afterNextRender(() => {
       this.#prepareDiagram();
       this.fit(false);
@@ -254,6 +336,39 @@ export class FigureViewerComponent {
     });
   }
 
+  /** What must come before the page's own listeners, and moving the figure for the page. */
+  #listen(destroyRef: DestroyRef): void {
+    const view = this.#document.defaultView;
+    if (view === null) return;
+    // The click that ends a drag comments on nothing and follows nothing.
+    const click = (event: MouseEvent): void => {
+      if (!this.#moved) return;
+      this.#moved = false;
+      if (!this.#inStage(event.target)) return;
+      event.preventDefault();
+      event.stopPropagation();
+    };
+    // Focus can get lost (a thread closed under it): the keys stay the viewer's, not the page's behind it.
+    const key = (event: KeyboardEvent): void => {
+      if (event.target === view.document.body) this.key(event);
+    };
+    view.addEventListener('click', click, true);
+    view.addEventListener('keydown', key, true);
+    const lift = (by: number): void => this.#pan(0, -by, true);
+    this.#figures.lift = lift;
+    destroyRef.onDestroy(() => {
+      view.removeEventListener('click', click, true);
+      view.removeEventListener('keydown', key, true);
+      if (this.#figures.lift === lift) this.#figures.lift = null;
+    });
+  }
+
+  #inStage(target: EventTarget | null): boolean {
+    return (
+      target instanceof Node && this.stage().nativeElement.contains(target)
+    );
+  }
+
   /** The stage's size now. */
   #stageSize(): Size {
     const rect = this.stage().nativeElement.getBoundingClientRect();
@@ -265,14 +380,15 @@ export class FigureViewerComponent {
     return { x: stage.width / 2, y: stage.height / 2 };
   }
 
-  /** Reads the diagram's size and makes the copy no comment target (the page's figure is the one). */
+  /** Reads the diagram's size; without comments on the page the copy is no comment target either. */
   #prepareDiagram(): void {
     const host = this.diagram()?.nativeElement;
     const svg = host?.querySelector('svg');
     if (host === undefined || svg == null) return;
     this.size.set(svgSize(svg));
     const followable = this.figure.kind === 'diagram' && this.figure.followable;
-    unmarkDiagram(host);
+    if (this.comments() === null) unmarkDiagram(host);
+    else fitAreas(host);
     if (followable) return;
     for (const node of Array.from(host.querySelectorAll('[data-ref]'))) {
       for (const name of ['data-ref', 'role', 'tabindex', 'aria-label'])
@@ -325,6 +441,32 @@ export class FigureViewerComponent {
     return { x: event.clientX - rect.left, y: event.clientY - rect.top };
   }
 
+  /** A place that takes the focus by keyboard comes into view, wherever the figure was moved. */
+  focused(event: FocusEvent): void {
+    const place = event.target;
+    const content = this.content().nativeElement;
+    if (!(place instanceof Element) || !content.contains(place)) return;
+    if (place === content || !place.matches(':focus-visible')) return;
+    // In shares of the figure: a zoom may still be gliding.
+    const box = place.getBoundingClientRect();
+    const frame = content.getBoundingClientRect();
+    const view = showPart(this.view(), this.size(), this.#stageSize(), {
+      x: (box.left - frame.left) / frame.width,
+      y: (box.top - frame.top) / frame.height,
+      width: box.width / frame.width,
+      height: box.height / frame.height,
+    });
+    if (view.x === this.view().x && view.y === this.view().y) return;
+    this.#fitted.set(false);
+    this.#set(view, true);
+  }
+
+  /** The browser scrolls the stage to such a place too; only the figure moves here. */
+  scrolled(): void {
+    const stage = this.stage().nativeElement;
+    if (stage.scrollLeft !== 0 || stage.scrollTop !== 0) stage.scrollTo(0, 0);
+  }
+
   wheel(event: WheelEvent): void {
     event.preventDefault();
     this.zoomBy(
@@ -371,7 +513,8 @@ export class FigureViewerComponent {
     const start = this.#pressedAt ?? now;
     if (
       !this.#moved &&
-      Math.hypot(now.x - start.x, now.y - start.y) < DRAG_THRESHOLD
+      Math.hypot(now.x - start.x, now.y - start.y) <
+        (event.pointerType === 'touch' ? TOUCH_THRESHOLD : DRAG_THRESHOLD)
     )
       return;
     if (!this.#moved) {
@@ -393,19 +536,15 @@ export class FigureViewerComponent {
     if (this.#pointers.size === 0) this.dragging.set(false);
   }
 
-  /** A click on a linked node follows it, unless the press was a drag. */
+  /** A click on a linked node follows it (after a drag none arrives; in comment mode the page's layer takes it). */
   click(event: MouseEvent): void {
-    if (this.#moved) {
-      this.#moved = false;
-      event.preventDefault();
-      return;
-    }
     if (event.button !== 0 || event.shiftKey) return;
     this.#follow(event);
   }
 
   /** Enter on a linked node follows it, as on the page. */
   enter(event: Event): void {
+    if (this.commenting()) return;
     this.#follow(event as KeyboardEvent);
   }
 
@@ -419,38 +558,52 @@ export class FigureViewerComponent {
     if (ref == null || !this.diagram()?.nativeElement.contains(node))
       return false;
     event.preventDefault();
+    if (this.comments()?.settle() === false) return false;
     this.#ref.close({ ref, event });
     return true;
   }
 
   /**
-   * The viewer's keys; no key goes on to the page behind it (its shortcuts, comment mode). Ctrl, Cmd and Alt
-   * combinations stay the browser's.
+   * The viewer's keys; no key goes on to the page behind it (its shortcuts), but Tab, `n` and `p` (from thread to
+   * thread, here among the figure's) and, in comment mode, Enter on a place. Ctrl, Cmd and Alt combinations stay the browser's.
    */
   key(event: KeyboardEvent): void {
+    if (this.#passesOn(event.key)) return;
     event.stopPropagation();
     if (event.ctrlKey || event.metaKey || event.altKey) return;
     const arrow = ARROWS[event.key];
-    if (event.key === 'Escape') {
-      event.preventDefault();
-      this.close();
-    } else if (event.key === '+' || event.key === '=') {
-      event.preventDefault();
-      this.zoomBy(ZOOM_STEP);
-    } else if (event.key === '-' || event.key === '_') {
-      event.preventDefault();
-      this.zoomBy(1 / ZOOM_STEP);
-    } else if (event.key === '0') {
-      event.preventDefault();
-      this.fit(true);
-    } else if (arrow !== undefined) {
+    if (arrow !== undefined) {
       event.preventDefault();
       const distance = ARROW_STEP * (event.shiftKey ? 3 : 1);
       this.#pan(arrow[0] * distance, arrow[1] * distance, true);
+      return;
     }
+    const run = this.#keys[event.key];
+    if (run === undefined) return;
+    event.preventDefault();
+    run();
   }
 
+  #passesOn(key: string): boolean {
+    if (key === 'Tab') return true;
+    if (key === 'Enter') return this.commenting();
+    return (key === 'n' || key === 'p') && this.comments() !== null;
+  }
+
+  readonly #keys: Readonly<Record<string, () => void>> = {
+    Escape: () => {
+      if (this.comments()?.escape() !== true) this.close();
+    },
+    c: () => this.comments()?.toggle(),
+    '+': () => this.zoomBy(ZOOM_STEP),
+    '=': () => this.zoomBy(ZOOM_STEP),
+    '-': () => this.zoomBy(1 / ZOOM_STEP),
+    _: () => this.zoomBy(1 / ZOOM_STEP),
+    '0': () => this.fit(true),
+  };
+
   close(): void {
+    if (this.comments()?.settle() === false) return;
     this.#ref.close();
   }
 }

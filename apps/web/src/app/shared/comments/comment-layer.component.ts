@@ -41,6 +41,7 @@ import {
   type ConfirmData,
 } from '../confirm-dialog.component';
 import { openDialog } from '../dialog';
+import { FIGURE_ATTR, FigureComments } from '../figure/figure-comments';
 import { IconComponent } from '../icon.component';
 import { ShortcutRegistry } from '../shortcuts';
 import { Toasts } from '../toasts';
@@ -55,7 +56,9 @@ import { ownPinOf, pinGroupsOf, threadNumbers, type PinGroup } from './pins';
 import { injectReviewFlow } from './review-flow';
 import { injectThreadActions } from './thread-actions';
 import { FeedbackBarComponent } from './feedback-bar.component';
+import { listenToPage } from './page-events';
 import { inOverlay, PageMarks } from './page-marks';
+import { TargetLabelComponent } from './target-label.component';
 import { TargetPicker } from './target-picker';
 import { ThreadStackComponent } from './thread-stack.component';
 
@@ -85,7 +88,7 @@ interface ComposerHost {
  * clicks (links do not navigate; Alt-click still does), picks diff ranges by drag, Shift-click or Shift+arrows,
  * turns a selection inside one target into a quote, gives targets `tabindex="0"`, and shows the banner. Always:
  * pins on targets with threads, quote highlights, the thread popover, docked threads, `n`/`p`, the floating
- * Comment button for a selection, the feedback bar, and `?thread=`.
+ * Comment button for a selection, the feedback bar, and `?thread=`. A figure viewed large takes part like the page.
  */
 @Component({
   selector: 'app-comment-layer',
@@ -94,19 +97,13 @@ interface ComposerHost {
     ComposerComponent,
     FeedbackBarComponent,
     IconComponent,
+    TargetLabelComponent,
     ThreadStackComponent,
   ],
   host: { [UI_ATTR]: '', class: 'contents' },
   template: `
     @if (picker.label(); as l) {
-      <div
-        class="pointer-events-none fixed z-50 -translate-y-full rounded-small rounded-bl-none bg-pencil px-1.75 py-1 text-tag leading-none font-strong whitespace-nowrap text-paper"
-        [style.left.px]="l.x"
-        [style.top.px]="l.y"
-        aria-hidden="true"
-      >
-        {{ l.text }}
-      </div>
+      <app-target-label [label]="l" />
     }
 
     @if (picker.floating(); as f) {
@@ -177,6 +174,7 @@ export class CommentLayerComponent {
   readonly #environment = inject(EnvironmentInjector);
   readonly #appRef = inject(ApplicationRef);
   readonly #shortcuts = inject(ShortcutRegistry);
+  readonly #figures = inject(FigureComments);
 
   /** Opens "Review and send" (the banner, the bar, the header's Approve). */
   readonly review = injectReviewFlow();
@@ -253,53 +251,18 @@ export class CommentLayerComponent {
 
   constructor() {
     const destroyRef = inject(DestroyRef);
-    const listen = <K extends keyof DocumentEventMap>(
-      type: K,
-      handler: (event: DocumentEventMap[K]) => void,
-      capture = false,
-    ): void => {
-      this.#document.addEventListener(type, handler, capture);
-      destroyRef.onDestroy(() =>
-        this.#document.removeEventListener(type, handler, capture),
-      );
-    };
-    const picker = this.picker;
-    listen('pointerover', (e) => picker.over(e));
-    listen('focusin', (e) => picker.focus(e));
-    listen('pointerdown', (e) => picker.down(e), true);
-    listen('pointermove', (e) => picker.move(e));
-    listen('pointerup', (e) => picker.up(e));
-    listen('pointercancel', () => picker.cancel());
-    listen('mouseup', (e) => picker.selected(e));
-    listen('click', (e) => picker.click(e), true);
-    listen('keydown', (e) => picker.key(e));
-    listen('scroll', () => this.#scrolled(), true);
-    const view = this.#document.defaultView;
-    if (view !== null) {
-      const resized = (): void => this.#domTick.update((n) => n + 1);
-      view.addEventListener('resize', resized);
-      destroyRef.onDestroy(() => view.removeEventListener('resize', resized));
-      const visible = view.visualViewport;
-      const keep = (): void => keepInView(this.composing());
-      visible?.addEventListener('resize', keep);
-      destroyRef.onDestroy(() => visible?.removeEventListener('resize', keep));
-    }
-
-    // Targets come and go as tabs, the pane and diffs render: pins, docks and tabindex follow.
-    if (typeof MutationObserver !== 'undefined') {
-      let queued = false;
-      const observer = new MutationObserver(() => {
-        if (this.#syncing || queued) return;
-        queued = true;
-        queueMicrotask(() => {
-          queued = false;
-          this.#domTick.update((n) => n + 1);
-        });
-      });
-      observer.observe(this.#document.body, { childList: true, subtree: true });
-      this.#observer = observer;
-      destroyRef.onDestroy(() => observer.disconnect());
-    }
+    const changed = (): void => this.#domTick.update((n) => n + 1);
+    this.#observer = listenToPage(
+      {
+        document: this.#document,
+        picker: this.picker,
+        scrolled: () => this.#scrolled(),
+        changed,
+        keyboard: () => keepInView(this.composing(), this.#figures.lift),
+        syncing: () => this.#syncing,
+      },
+      destroyRef,
+    );
 
     effect(() => {
       const on = this.mode.on();
@@ -327,24 +290,14 @@ export class CommentLayerComponent {
         label: 'Close the composer',
         group: 'Comments',
         priority: 40,
-        run: () => {
-          if (this.composing() === null) return false;
-          void this.cancelComposer({
-            dirty: this.composer()?.dirty() === true,
-          });
-          return true;
-        },
+        run: () => this.#escapeComposer(),
       },
       {
         key: 'Escape',
         label: 'Close the thread',
         group: 'Comments',
         priority: 30,
-        run: () => {
-          if (this.popoverRef() === null) return false;
-          this.#closePopover();
-          return true;
-        },
+        run: () => this.#escapePopover(),
       },
       {
         key: 'n',
@@ -360,12 +313,43 @@ export class CommentLayerComponent {
       },
     ]);
 
+    this.#joinFigures();
     destroyRef.onDestroy(() => {
+      this.#figures.host.set(null);
       this.#leave();
       this.#closeComposer();
       this.#closePopover();
       this.#marks.clear();
       this.#decisions.clear();
+    });
+  }
+
+  // ---- Figures viewed large ----
+
+  /** Offers comment mode to the figure viewer. */
+  #joinFigures(): void {
+    this.#figures.host.set({
+      on: this.mode.on,
+      drafts: this.draftCount,
+      openDecisions: this.openDecisionCount,
+      label: this.picker.label,
+      toggle: () => this.mode.toggle(),
+      review: () => void this.review(),
+      escape: () => {
+        if (this.#escapeComposer() || this.#escapePopover()) return true;
+        const on = this.mode.on();
+        this.mode.set(false);
+        return on;
+      },
+      settle: () => {
+        this.picker.hover(null);
+        const dirty = this.composer()?.dirty() === true;
+        this.#escapeComposer();
+        this.#escapePopover();
+        return !dirty;
+      },
+      moved: () => this.#scrolled(),
+      refresh: () => this.#domTick.update((n) => n + 1),
     });
   }
 
@@ -475,6 +459,7 @@ export class CommentLayerComponent {
     }
     if (!draft) this.#toasts.show('Sent.');
     this.#closeComposer();
+    if (this.mode.on()) focusPlace(c.element);
     this.#document.getSelection()?.removeAllRanges();
   }
 
@@ -498,6 +483,20 @@ export class CommentLayerComponent {
     const element = this.composing()?.element;
     this.#closeComposer();
     if (element !== undefined && this.mode.on()) focusPlace(element);
+  }
+
+  /** Esc on the composer: closes it (asking first when text was typed); `false` when none is open. */
+  #escapeComposer(): boolean {
+    if (this.composing() === null) return false;
+    void this.cancelComposer({ dirty: this.composer()?.dirty() === true });
+    return true;
+  }
+
+  /** Esc on a thread: closes it; `false` when none is open. */
+  #escapePopover(): boolean {
+    if (this.popoverRef() === null) return false;
+    this.#closePopover();
+    return true;
   }
 
   #closeComposer(): void {
@@ -608,7 +607,11 @@ export class CommentLayerComponent {
 
   /** Goes to the next (`by` 1) or previous (-1) pin with an open thread on the page. */
   #step(by: 1 | -1): boolean {
-    const pins = [...this.#marks.pins()]
+    // With a figure viewed large, only its pins: the page's lie behind it.
+    const figure = this.#document.querySelector(`[${FIGURE_ATTR}]`);
+    const pins = this.#marks
+      .pins()
+      .filter(([target]) => figure === null || figure.contains(target))
       .filter(([target]) =>
         (this.groups().get(refOf(target))?.threads ?? []).some(
           (t) => t.state === 'open',

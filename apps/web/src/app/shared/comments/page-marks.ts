@@ -8,6 +8,7 @@ import {
 import type { Thread } from '@changebook/format/contract';
 
 import { placedTarget } from '../../data/threads.store';
+import { FIGURE_ATTR } from '../figure/figure-comments';
 import {
   attrSelector,
   byAttr,
@@ -28,9 +29,14 @@ import {
 /** The name of the highlight that marks quotes (`::highlight(cb-quote)` in styles.css). */
 export const QUOTE_HIGHLIGHT = 'cb-quote';
 
-/** Whether an element lives in an overlay (a menu, the composer, a dialog, a hover preview), not in the page. */
+/**
+ * Whether an element lives in an overlay (a menu, the composer, a dialog, a hover preview), not in the page. A figure
+ * viewed large counts as the page: its places can be commented on.
+ */
 export const inOverlay = (element: Element): boolean =>
-  element.closest('.cdk-overlay-container') !== null;
+  element
+    .closest(`.cdk-overlay-container, [${FIGURE_ATTR}]`)
+    ?.hasAttribute(FIGURE_ATTR) === false;
 
 /** What the marks show right now. */
 export interface MarksState {

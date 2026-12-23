@@ -26,8 +26,15 @@ export const stripDirectives = (source: string): string =>
   source.replace(/%%\{[\s\S]*?\}%%/g, '');
 
 /** The node's label as drawn (its text), or its id. */
-const labelOf = (group: Element, id: string): string =>
-  group.textContent?.replace(/\s+/g, ' ').trim() || id;
+const labelOf = (group: Element, id: string): string => {
+  // A label that wraps is drawn in rows, with no space between them.
+  const rows = Array.from(group.querySelectorAll('.text-outer-tspan'));
+  const text =
+    rows.length > 0
+      ? rows.map((row) => row.textContent ?? '').join(' ')
+      : (group.textContent ?? '');
+  return text.replace(/\s+/g, ' ').trim() || id;
+};
 
 /** Marks the boxes of a diagram that is no sequence diagram, and makes the linked ones links. */
 const markBoxes = (

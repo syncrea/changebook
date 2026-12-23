@@ -277,8 +277,8 @@ its own size there; it scrolls sideways, as today. A message with words is then 
 **Pins in a diagram that is scrolled sideways** are placed without the scroll offset today (`placePin` in
 `comments/pins.ts`: read in the code, not tried). This change adds it, since wide sequence diagrams would show it.
 
-**The full-screen viewer** stays for looking only. Nothing in it can be commented on, as today
-(`figure-viewer.component.ts` removes the marks; it learns the new ones).
+**The full-screen viewer** stayed for looking only in this change. Since then it takes comments on the same places
+(DESIGN.md "Figures").
 
 **A quote** inside a row or a message works as in an item. Words that lie in two rows quote on the table, words in two
 messages on the diagram.

@@ -26,11 +26,6 @@ diagrams and relations in class and ER diagrams are not. Left out there (D12) be
 (`a & b --> c -- text --> d` needs a real parser), Mermaid's arrow ids have gaps, and thin curves that cross are hard to
 hit. A first step could be the arrows that carry words.
 
-### The keyboard keeps its place after a comment is saved
-
-Cancelling the comment box gives the focus back to the place it was about; saving it does not, so the next Tab starts at
-the top of the page. Someone who comments by keyboard has to find the place again.
-
 ### The store in SQLite, with file contents shared across versions
 
 Every version keeps its own complete folder, so a change with dozens of versions stores the same unchanged files

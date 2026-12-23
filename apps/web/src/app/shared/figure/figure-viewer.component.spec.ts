@@ -1,10 +1,12 @@
 import { DIALOG_DATA, DialogRef } from '@angular/cdk/dialog';
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { DomSanitizer } from '@angular/platform-browser';
 import { Subject } from 'rxjs';
 
 import { trustSvg } from '../render-markdown';
 import type { Figure } from './figure';
+import { FigureComments, type FigureCommentHost } from './figure-comments';
 import { FigureViewerComponent } from './figure-viewer.component';
 
 const SVG =
@@ -60,7 +62,7 @@ describe('the figure viewer', () => {
       followable,
     }) as const;
 
-  it('shows the same SVG, no longer a comment target, its linked nodes still links', async () => {
+  it('shows the same SVG, without comments on the page no comment target, its linked nodes still links', async () => {
     const { fixture, element } = open(diagram(true));
     await fixture.whenStable();
     expect(element.querySelector('h2')?.textContent).toContain(
@@ -154,6 +156,109 @@ describe('the figure viewer', () => {
       '/api/bundles/x/versions/1/files/assets/flow.svg',
     );
     expect(image?.alt).toBe('flow.svg');
+  });
+
+  describe('with comments on the page', () => {
+    const on = signal(false);
+    const host = {
+      on,
+      drafts: signal(2),
+      openDecisions: signal(0),
+      label: signal(null),
+      toggle: vi.fn(() => on.update((v) => !v)),
+      review: vi.fn(),
+      escape: vi.fn(() => false),
+      settle: vi.fn(() => true),
+      moved: vi.fn(),
+      refresh: vi.fn(),
+    } satisfies FigureCommentHost;
+    const large = async (target: string | undefined = 'walk:cli/2') => {
+      on.set(false);
+      const opened = open((sanitizer) => {
+        TestBed.inject(FigureComments).host.set(host);
+        const figure = diagram(true)(sanitizer);
+        return target === '' ? figure : { ...figure, target };
+      });
+      await opened.fixture.whenStable();
+      return opened;
+    };
+    afterEach(() => vi.clearAllMocks());
+
+    it('keeps the places of the diagram and is one itself', async () => {
+      const { element } = await large();
+      expect(
+        [...element.querySelectorAll('[data-cb-target]')].map((el) =>
+          el.getAttribute('data-cb-target'),
+        ),
+      ).toEqual(['walk:cli/2', 'walk:cli/2/main', 'walk:cli/2/argv']);
+      expect(host.refresh).toHaveBeenCalled();
+    });
+
+    it('switches comment mode by its button and `c`, with the banner in the viewer', async () => {
+      const { fixture, element, button, press } = await large();
+      expect(element.hasAttribute('data-commenting')).toBe(false);
+      button('Comment').click();
+      fixture.detectChanges();
+      expect(element.hasAttribute('data-commenting')).toBe(true);
+      expect(button('Comment').getAttribute('aria-pressed')).toBe('true');
+      expect(element.textContent).toContain('2 drafts');
+      button('Review and send').click();
+      expect(host.review).toHaveBeenCalled();
+      press('c');
+      expect(element.hasAttribute('data-commenting')).toBe(false);
+    });
+
+    it('leaves what comment mode has open before it closes', async () => {
+      const { ref, press } = await large();
+      host.escape.mockReturnValueOnce(true);
+      press('Escape');
+      expect(ref.close).not.toHaveBeenCalled();
+      press('Escape');
+      expect(ref.close).toHaveBeenCalled();
+    });
+
+    it('stays open while a comment is typed', async () => {
+      const { ref, button } = await large();
+      host.settle.mockReturnValueOnce(false);
+      button('Close').click();
+      expect(ref.close).not.toHaveBeenCalled();
+    });
+
+    it('takes a drag for no click on a place', async () => {
+      const { element, stage } = await large();
+      document.body.append(element);
+      const clicked = vi.fn();
+      document.addEventListener('click', clicked, true);
+      const node = element.querySelector('rect') as SVGElement;
+      const pointer = (type: string, x: number): void => {
+        node.dispatchEvent(
+          new PointerEvent(type, { bubbles: true, clientX: x, clientY: 5 }),
+        );
+      };
+      const click = (): void => {
+        node.dispatchEvent(
+          new MouseEvent('click', { bubbles: true, shiftKey: true }),
+        );
+      };
+      pointer('pointerdown', 5);
+      pointer('pointermove', 60);
+      pointer('pointerup', 60);
+      click();
+      expect(clicked).not.toHaveBeenCalled();
+      pointer('pointerdown', 5);
+      pointer('pointerup', 5);
+      click();
+      expect(clicked).toHaveBeenCalledTimes(1);
+      document.removeEventListener('click', clicked, true);
+      expect(stage.isConnected).toBe(true);
+      element.remove();
+    });
+
+    it('offers no comments on a figure that is no place', async () => {
+      const { element, button } = await large('');
+      expect(button('Comment')).toBeUndefined();
+      expect(element.querySelector('[data-cb-target]')).toBeNull();
+    });
   });
 
   it('closes on a click on the scrim', () => {

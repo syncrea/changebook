@@ -80,5 +80,9 @@ works from these attributes alone; every part that can be commented on keeps to 
 | `data-cb-composer`       | an empty slot in a container (with `data-cb-composer-area` on the container) | Where the composer docks for a target inside that container instead of floating by it. The context pane has one at its foot, so a comment on a line in the pane's diff is written in the pane.                                                                                                                                                                                                                                                                                             |
 | `data-cb-ui`             | the layer's own parts                                                        | Not a target, clicks pass. Put it on controls inside a story that must keep working in comment mode (the walkthrough's verdict row).                                                                                                                                                                                                                                                                                                                                                       |
 
+A figure viewed large (`shared/figure/`, the attribute `data-cb-figure`) is the one overlay whose targets count: its copy of
+a diagram keeps the marks, so a place is there twice while it is open. The layer gives the viewer comment mode through
+`FigureComments`.
+
 In comment mode a plain click on a link or chip inside a target comments on the target; Alt-click follows it. A range
 pins and docks on its last line. Comment bodies render through `renderMarkdown`; their chips open in the pane.

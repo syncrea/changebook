@@ -6,6 +6,7 @@ import {
   limitsFor,
   panBy,
   pinch,
+  showPart,
   wheelFactor,
   zoomAt,
 } from './zoom';
@@ -112,5 +113,19 @@ describe('the figure zoom', () => {
       wheelFactor(-100 / 1.5, 0, false),
     );
     expect(wheelFactor(3, 1, false)).toBeCloseTo(wheelFactor(48, 0, false));
+  });
+
+  it('moves as little as needed to show a part, a larger one from its start', () => {
+    const content = { width: 2000, height: 1000 };
+    const part = { x: 0.9, y: 0.1, width: 0.05, height: 0.1 };
+    const at = { scale: 1, x: 0, y: 0 };
+    // From 1800 to 1900 px: out on the right; its height is in view already.
+    const right = showPart(at, content, stage, part);
+    expect(right.x).toBeCloseTo(1000 - FIT_PADDING - 1900);
+    expect(right.y).toBe(0);
+    expect(showPart(right, content, stage, part)).toEqual(right);
+    expect(
+      showPart(right, content, stage, { ...part, x: 0, width: 0.8 }).x,
+    ).toBe(FIT_PADDING);
   });
 });

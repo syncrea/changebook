@@ -115,6 +115,21 @@ describe('rendering Mermaid diagrams', () => {
     expect(rendered.svg).not.toMatch(/onclick=/i);
   });
 
+  it('names a node whose label wraps with the space between its rows', async () => {
+    const diagram = parseDiagram('flowchart LR\n  main[main reads the name]');
+    const rendered = await renderDiagram(diagram, {
+      place: 'walk:second/1',
+      links: {},
+    });
+    if (!rendered.ok) throw new Error(rendered.error);
+    const node = dom(rendered.svg).querySelector(
+      '[data-cb-target="walk:second/1/main"]',
+    );
+    expect(node?.getAttribute('data-cb-label')).toBe(
+      "Node 'main reads the name'",
+    );
+  });
+
   it('answers the error of a source Mermaid cannot read', async () => {
     const rendered = await renderDiagram(
       parseDiagram('flowchart LR\n  a[x --> ((('),

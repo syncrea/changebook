@@ -1,5 +1,6 @@
 import type { Overlay, PositionStrategy } from '@angular/cdk/overlay';
 
+import { FIGURE_ATTR } from '../figure/figure-comments';
 import { barHeight } from '../sticky-bar';
 
 const PHONE = '(max-width: 47.5rem)';
@@ -58,10 +59,12 @@ export const besideTarget = (
 
 /**
  * Scrolls what is commented on back into view after a phone's keyboard pushed the composer up: above the composer
- * and below the sticky bar, or, with the composer docked in the pane, into the pane's own view.
+ * and below the sticky bar, or, with the composer docked in the pane, into the pane's own view. In a figure viewed
+ * large the figure moves up instead (`lift`).
  */
 export const keepInView = (
   composing: { readonly element: Element; readonly docked: boolean } | null,
+  lift: ((by: number) => void) | null,
 ): void => {
   if (composing === null || !isPhone(document)) return;
   const { element, docked } = composing;
@@ -76,6 +79,8 @@ export const keepInView = (
     const hidden = box.bottom + 12 - composer.getBoundingClientRect().top;
     const room = box.top - barHeight(element) - 12;
     const by = Math.min(hidden, room);
-    if (by > 0) window.scrollBy(0, by);
+    if (by <= 0) return;
+    if (element.closest(`[${FIGURE_ATTR}]`) !== null) lift?.(by);
+    else window.scrollBy(0, by);
   });
 };
