@@ -1,6 +1,7 @@
 import type { Thread } from '@changebook/format/contract';
 
 import { placedTarget } from '../../data/threads.store';
+import { FIGURE_ATTR } from '../figure/figure-comments';
 import { PIN_SLOT_ATTR, TARGET_SELECTOR, UI_ATTR } from './dom';
 import { PIN_TONES, pinTone, type PinTone } from './pin-tone';
 import { pinTargetOf } from './lines';
@@ -52,7 +53,7 @@ const BASE =
 const WHERE = {
   /** At the top right of a block or card, in its side padding; the pane's is as narrow as a phone's. */
   float:
-    'absolute top-0.5 -right-9 max-phone:-top-3.5 max-phone:-right-2.5 in-data-cb-composer-area:-top-3.5 in-data-cb-composer-area:-right-2.5 hover:-translate-y-px',
+    'absolute top-0.5 -right-9 max-phone:-top-3.5 max-phone:-right-2.5 in-data-cb-composer-area:-top-3.5 in-data-cb-composer-area:-right-2.5 in-data-cb-figure:-top-3.5 in-data-cb-figure:-right-2.5 hover:-translate-y-px',
   /** Beside a table row, at the height of its first line; on phones and in the pane on the row's right end, half in the margin. */
   row: 'absolute top-1.5 -right-9 max-phone:top-1 max-phone:-right-3.5 in-data-cb-composer-area:top-1 in-data-cb-composer-area:-right-3.5 hover:-translate-y-px',
   /** In a slot the target gave (a diff line's code cell). */
@@ -162,8 +163,14 @@ export const placePin = (
       target.querySelector(':scope > .cb-area') ?? target
     ).getBoundingClientRect();
     const frame = host.getBoundingClientRect();
-    pin.style.left = `${box.right - frame.left + host.scrollLeft}px`;
-    pin.style.top = `${box.top - frame.top + host.scrollTop}px`;
+    if (host.closest(`[${FIGURE_ATTR}]`) !== null) {
+      // The viewer zooms by the host's size: in shares of it the pin stays on its part.
+      pin.style.left = `${(100 * (box.right - frame.left)) / frame.width}%`;
+      pin.style.top = `${(100 * (box.top - frame.top)) / frame.height}%`;
+    } else {
+      pin.style.left = `${box.right - frame.left + host.scrollLeft}px`;
+      pin.style.top = `${box.top - frame.top + host.scrollTop}px`;
+    }
   }
   if (pin.parentElement !== host) host.append(pin);
   return pin;

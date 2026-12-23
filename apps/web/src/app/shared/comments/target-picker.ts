@@ -1,6 +1,7 @@
 import { signal } from '@angular/core';
 import type { TextQuote } from '@changebook/format';
 
+import { FIGURE_ATTR } from '../figure/figure-comments';
 import {
   DOCK_ATTR,
   pickOfSelection,
@@ -209,6 +210,8 @@ export class TargetPicker {
 
   selected(event: MouseEvent): void {
     if (this.overlayEvent(event)) return;
+    // A figure viewed large has no text to select: a selection is the page's, behind it.
+    if ((event.target as Element).closest(`[${FIGURE_ATTR}]`) !== null) return;
     const pick = pickOfSelection(this.host.document.getSelection());
     if (
       pick.kind === 'none' ||

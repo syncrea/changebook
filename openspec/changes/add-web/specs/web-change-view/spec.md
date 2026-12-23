@@ -57,12 +57,20 @@ keyboard), and a node SHALL be highlighted while its target is open in the pane.
 Every diagram and bundle image SHALL have a "View large" button, no comment target, that opens it full screen and
 fitted, to zoom (buttons, wheel, pinch, `+` `−`, `0` to fit) and move (drag, arrows); Esc SHALL close it and give
 focus back to the button. A diagram SHALL show the page's sanitized SVG, its linked nodes still links that close the
-viewer and open the reference as on the page; the viewer SHALL offer no comment mode.
+viewer and open the reference as on the page. On a figure that is a comment target the viewer SHALL offer comment mode,
+shared with the page: the figure and the parts of a diagram SHALL take comments by click, tap and keyboard and show
+their pins, while a drag or pinch still moves and zooms; Esc SHALL leave the composer, a thread, comment mode, then the
+viewer.
 
 #### Scenario: A diagram large
 
 - **WHEN** the owner presses "View large" on the diagram of step 2 and then the node "main reads --name"
 - **THEN** the diagram fills the screen, then the viewer closes and the pane opens at `patch:src/greet.ts#L4-L8`
+
+#### Scenario: A comment on a diagram large
+
+- **WHEN** the owner views the diagram of step 2 large, presses `c`, clicks the node "main reads --name" and adds a comment
+- **THEN** the viewer stays open with a dashed pin on the node, and the page's diagram has the same pin
 
 #### Scenario: An image large
 
