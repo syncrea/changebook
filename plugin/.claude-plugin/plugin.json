@@ -1,6 +1,6 @@
 {
   "name": "changebook",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "description": "Publish changes as changebooks (walkthrough, diagrams, patch, OpenSpec) for the owner's review and work through the feedback; ships the changebook CLI",
   "author": {
     "name": "Syncrea"
